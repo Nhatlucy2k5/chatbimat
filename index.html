@@ -154,7 +154,7 @@
             <input type="checkbox" id="originalQualityToggle" checked class="accent-emerald-500 rounded" />
             <span>Ảnh gốc 100%</span>
           </label>
-          <button onclick="triggerLivePhotoPicker()" class="text-amber-400 hover:underline font-medium flex items-center gap-1">
+          <button type="button" onclick="triggerLivePhotoPicker()" class="text-amber-400 hover:underline font-medium flex items-center gap-1">
             <span>◉ Gửi Live Photo</span>
           </button>
         </div>
@@ -182,7 +182,7 @@
     <section id="tiktokTab" class="hidden flex-1 flex flex-col min-h-0 bg-black">
       <div class="p-3 bg-slate-900 border-b border-slate-800 flex gap-2 shrink-0">
         <input id="videoUrlInput" type="url" placeholder="Dán link TikTok, Facebook Reels hoặc YouTube Shorts..." class="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none focus:border-pink-500" />
-        <button onclick="addSharedVideo()" class="px-3.5 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-semibold shrink-0">Thêm vào Feed</button>
+        <button type="button" onclick="addSharedVideo()" class="px-3.5 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-semibold shrink-0">Thêm vào Feed</button>
       </div>
       <div id="videoFeedContainer" class="tiktok-snap flex-1">
         <div class="tiktok-item flex flex-col items-center justify-center p-6 text-center text-slate-400">
@@ -244,8 +244,10 @@
   </div>
 
   <script>
-    // CẤU HÌNH MẠNG ĐỒNG BỘ & P2P
-    const gun = Gun(['https://gun-manhattan.herokuapp.com/gun', 'https://relay.peer.ooo/gun']);
+    const gun = typeof Gun !== 'undefined'
+      ? Gun(['https://gun-manhattan.herokuapp.com/gun', 'https://relay.peer.ooo/gun'])
+      : null;
+
     let state = {
       username: '',
       role: '1',
@@ -262,19 +264,19 @@
       videos: {}
     };
 
-    const CHUNK_SIZE = 64 * 1024; // 64KB streaming cho file tới 500MB
+    const CHUNK_SIZE = 64 * 1024;
     let incomingFiles = {};
 
-    // KHỞI TẠO KHI MỞ TRANG (TỰ ĐỘNG ĐĂNG NHẬP NẾU ĐÃ LƯU PHIÊN)
     window.addEventListener('DOMContentLoaded', async () => {
       const saved = localStorage.getItem('duoconnect_session');
       if (saved) {
         try {
           const data = JSON.parse(saved);
-          document.getElementById('usernameInput').value = data.username;
-          document.getElementById('roomInput').value = data.room;
-          document.getElementById('passInput').value = data.password;
-          document.querySelector(`input[name="role"][value="${data.role}"]`).checked = true;
+          document.getElementById('usernameInput').value = data.username || '';
+          document.getElementById('roomInput').value = data.room || '';
+          document.getElementById('passInput').value = data.password || '';
+          const roleRadio = document.querySelector(`input[name="role"][value="${data.role}"]`);
+          if (roleRadio) roleRadio.checked = true;
           await initSession(data.username, data.role, data.room, data.password);
         } catch (e) { console.error(e); }
       }
@@ -282,37 +284,38 @@
 
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const btn = document.getElementById('loginBtn');
       const username = document.getElementById('usernameInput').value.trim();
       const role = document.querySelector('input[name="role"]:checked').value;
       const room = document.getElementById('roomInput').value.trim();
       const password = document.getElementById('passInput').value;
       if (!username || !room || !password) return;
 
-      localStorage.setItem('duoconnect_session', JSON.stringify({ username, role, room, password }));
-      await initSession(username, role, room, password);
+      btn.textContent = 'Đang khởi tạo mã hóa...';
+      btn.disabled = true;
+
+      try {
+        localStorage.setItem('duoconnect_session', JSON.stringify({ username, role, room, password }));
+        await initSession(username, role, room, password);
+      } catch (err) {
+        alert('Lỗi khởi tạo: ' + err.message);
+        btn.textContent = 'Đăng Nhập & Kết Nối Phòng';
+        btn.disabled = false;
+      }
     });
 
-    // MÃ HÓA SHA-256 & AES-GCM 256-BIT
     async function sha256(str) {
-      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      if (window.crypto && crypto.subtle) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+      let h = 0;
+      for (let i = 0; i < str.length; i++) h = Math.imul(31, h) + str.charCodeAt(i) | 0;
+      return Math.abs(h).toString(16).padEnd(32, '0');
     }
 
     async function deriveKey(password, salt) {
+      if (!window.crypto || !crypto.subtle) return null;
       const baseKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
       return crypto.subtle.deriveKey(
-        { name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 100000, hash: 'SHA-256' },
-        baseKey,
-        { name: 'AES-GCM', length: 256 },
-        false,
-        ['encrypt', 'decrypt']
-      );
-    }
-
-    async function encryptText(plainObj) {
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const encoded = new TextEncoder().encode(JSON.stringify(plainObj));
-      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, state.aesKey, encoded);
-      return JSON.stringify({
-        iv: Array.from(iv),
-        data: Array.from(new Uint8Array(
+        { name: 'PBKDF2', salt: new TextE
