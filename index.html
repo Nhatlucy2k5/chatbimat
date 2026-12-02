@@ -1,2210 +1,318 @@
 <!DOCTYPE html>
-<html lang="vi" class="dark">
+<html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>DuoConnect - Nhắn Tin & Gọi Video Bảo Mật 2 Người</title>
-
-    <!-- PWA Meta Tags chuẩn iOS & Android -->
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="DuoConnect">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="theme-color" content="#090d16">
-
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
-                }
-            }
-        };
-    </script>
-
-    <!-- Google Fonts: Inter & FontAwesome 6.5 -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <!-- PeerJS Cloud WebRTC -->
-    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-    <!-- Tone.js tạo nhạc chuông -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
-
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            overscroll-behavior-y: none;
-            -webkit-tap-highlight-color: transparent;
-        }
-        .pt-safe { padding-top: env(safe-area-inset-top); }
-        .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
-
-        ::-webkit-scrollbar { width: 5px; height: 5px; }
-        ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
-
-        @keyframes msgPop {
-            from { opacity: 0; transform: translateY(8px) scale(0.98); }
-            to { opacity: 1; transform: translateY(0) scale(1); }
-        }
-        .msg-anim { animation: msgPop 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-
-        @keyframes ringWave {
-            0% { transform: scale(0.9); opacity: 0.85; }
-            70% { transform: scale(1.4); opacity: 0; }
-            100% { transform: scale(1.4); opacity: 0; }
-        }
-        .ring-pulse { animation: ringWave 1.7s infinite ease-out; }
-
-        .mirror-video { transform: scaleX(-1); }
-
-        /* TikTok Vertical Feed Snap */
-        .tiktok-snap-container {
-            scroll-snap-type: y mandatory;
-            overflow-y: scroll;
-            scrollbar-width: none;
-        }
-        .tiktok-snap-container::-webkit-scrollbar { display: none; }
-        .tiktok-snap-item {
-            scroll-snap-align: start;
-            scroll-snap-stop: always;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>DuoConnect Pro — Nhắn Tin Bí Mật 2 Người</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gun/gun.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body { background-color: #0f172a; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; height: 100dvh; }
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    .msg-bubble { word-break: break-word; overflow-wrap: anywhere; }
+    @keyframes pulse-ring { 0% { transform: scale(0.95); opacity: 0.8; } 70% { transform: scale(1.15); opacity: 0; } 100% { transform: scale(0.95); opacity: 0; } }
+    .ring-anim::before { content: ''; position: absolute; inset: -6px; border-radius: 9999px; border: 2px solid #22c55e; animation: pulse-ring 1.8s infinite; }
+    .tiktok-snap { scroll-snap-type: y mandatory; overflow-y: scroll; height: 100%; }
+    .tiktok-item { scroll-snap-align: start; height: 100%; flex-shrink: 0; }
+  </style>
 </head>
-<body class="bg-slate-100 dark:bg-[#090d16] text-slate-800 dark:text-slate-100 h-[100dvh] w-screen overflow-hidden flex flex-col select-none sm:select-auto transition-colors duration-200">
+<body class="flex flex-col h-[100dvh] select-none">
 
-    <!-- MODAL THÔNG BÁO / XÁC NHẬN TÙY CHỈNH -->
-    <div id="custom-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[120] hidden items-center justify-center p-4">
-        <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800">
-            <div class="flex items-center gap-3 mb-3">
-                <div id="modal-icon-box" class="w-10 h-10 rounded-2xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                    <i id="modal-icon" class="fa-solid fa-shield-halved text-lg"></i>
-                </div>
-                <h3 id="modal-title" class="text-base font-bold text-slate-900 dark:text-white">Thông báo</h3>
-            </div>
-            <p id="modal-message" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-6">Nội dung...</p>
-            <div class="flex justify-end gap-2">
-                <button id="modal-cancel-btn" class="hidden px-4 py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Hủy</button>
-                <button id="modal-confirm-btn" class="px-5 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-sm">Đồng ý</button>
-            </div>
+  <!-- MÀN HÌNH ĐĂNG NHẬP -->
+  <div id="authScreen" class="fixed inset-0 z-50 bg-slate-950 flex flex-col items-center justify-center p-5 overflow-y-auto">
+    <div class="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-2xl">
+      <div class="flex flex-col items-center text-center mb-6">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg mb-3">
+          <svg class="w-9 h-9 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
         </div>
-    </div>
+        <h1 class="text-2xl font-bold tracking-tight text-white">DuoConnect Pro</h1>
+        <p class="text-xs text-slate-400 mt-1">Mã hóa đầu cuối AES-256 • Nhắn tin kể cả khi Offline</p>
+      </div>
 
-    <!-- LIGHTBOX XEM ẢNH GỐC & LIVE PHOTO -->
-    <div id="lightbox-modal" class="fixed inset-0 bg-black/95 backdrop-blur-md z-[110] hidden flex-col items-center justify-center p-4 pt-safe pb-safe">
-        <div class="w-full max-w-5xl flex items-center justify-between py-2 px-1 text-white shrink-0">
-            <div class="flex items-center gap-2.5 min-w-0">
-                <span id="lightbox-badge" class="hidden px-2 py-0.5 rounded-md bg-amber-500 text-black text-[10px] font-extrabold tracking-wider">LIVE</span>
-                <span id="lightbox-sender" class="font-bold text-sm truncate">Người gửi</span>
-                <span id="lightbox-meta" class="text-xs text-slate-400 hidden sm:inline">• Ảnh gốc</span>
-            </div>
-            <div class="flex items-center gap-2">
-                <a id="lightbox-download" href="#" download="original.jpg" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
-                    <i class="fa-solid fa-download"></i> <span>Tải gốc</span>
-                </a>
-                <button id="lightbox-close" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-rose-600 text-white flex items-center justify-center transition">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Tên tài khoản của bạn</label>
+          <input id="usernameInput" type="text" required placeholder="VD: Nhật (hoặc Linh)" class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:border-indigo-500" />
         </div>
-        <div id="lightbox-stage" class="flex-1 flex items-center justify-center w-full overflow-hidden relative my-2">
-            <img id="lightbox-img" src="" alt="Preview" class="max-h-[78vh] max-w-full object-contain rounded-2xl shadow-2xl transition-opacity duration-200">
-            <video id="lightbox-live-video" playsinline loop class="hidden max-h-[78vh] max-w-full object-contain rounded-2xl shadow-2xl"></video>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Vai trò trong phòng (2 người chọn khác nhau)</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer">
+              <input type="radio" name="role" value="1" checked class="peer sr-only" />
+              <div class="text-center py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 peer-checked:bg-indigo-600 peer-checked:border-indigo-500 text-xs font-semibold transition">Người 1 (Chủ phòng)</div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="role" value="2" class="peer sr-only" />
+              <div class="text-center py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 peer-checked:bg-indigo-600 peer-checked:border-indigo-500 text-xs font-semibold transition">Người 2 (Khách)</div>
+            </label>
+          </div>
         </div>
-        <p id="lightbox-live-hint" class="hidden text-xs text-amber-400 font-semibold py-2 flex items-center gap-2">
-            <i class="fa-solid fa-hand-pointer animate-bounce"></i> Chạm giữ vào ảnh (hoặc nhấn Space) để phát Live Photo có âm thanh
-        </p>
-    </div>
 
-    <!-- MODAL CUỘC GỌI ĐẾN (INCOMING CALL 1-1) -->
-    <div id="incoming-call-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[105] hidden items-center justify-center p-4">
-        <div class="bg-slate-900 text-white rounded-3xl max-w-sm w-full p-8 shadow-2xl border border-slate-800 text-center">
-            <div class="relative w-24 h-24 mx-auto mb-5 flex items-center justify-center">
-                <div class="absolute inset-0 rounded-full bg-emerald-500 ring-pulse"></div>
-                <div id="incoming-caller-avatar" class="w-20 h-20 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-2xl font-extrabold flex items-center justify-center relative z-10 shadow-xl">
-                    P2
-                </div>
-            </div>
-            <span id="incoming-call-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold mb-2">
-                <i class="fa-solid fa-video"></i> Cuộc gọi Video mã hóa E2EE
-            </span>
-            <h3 id="incoming-caller-name" class="text-xl font-extrabold mb-1">Đối phương</h3>
-            <p class="text-xs text-slate-400 mb-8">Đang gọi trực tiếp cho bạn...</p>
-
-            <div class="flex items-center justify-center gap-8">
-                <button id="decline-call-btn" class="flex flex-col items-center gap-2 group">
-                    <div class="w-15 h-15 w-14 h-14 rounded-full bg-rose-600 group-hover:bg-rose-500 text-white flex items-center justify-center text-xl shadow-lg shadow-rose-950 transition">
-                        <i class="fa-solid fa-phone-slash"></i>
-                    </div>
-                    <span class="text-xs text-slate-300 font-semibold">Từ chối</span>
-                </button>
-                <button id="accept-call-btn" class="flex flex-col items-center gap-2 group">
-                    <div class="w-14 h-14 rounded-full bg-emerald-500 group-hover:bg-emerald-400 text-white flex items-center justify-center text-xl shadow-lg shadow-emerald-950 transition animate-bounce">
-                        <i class="fa-solid fa-phone"></i>
-                    </div>
-                    <span class="text-xs text-slate-300 font-semibold">Trả lời</span>
-                </button>
-            </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Mã Phòng Bí Mật (Giống nhau trên 2 máy)</label>
+          <input id="roomInput" type="text" required placeholder="VD: PhongBiMat2026" class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:border-indigo-500" />
         </div>
-    </div>
 
-    <!-- MÀN HÌNH CUỘC GỌI VIDEO / THOẠI 1-1 HD (FULLSCREEN + PIP DRAGGABLE) -->
-    <div id="call-overlay" class="fixed inset-0 bg-black z-[100] hidden flex-col pt-safe pb-safe">
-        <!-- Video lớn toàn màn hình của đối phương -->
-        <div class="relative flex-1 w-full h-full flex items-center justify-center overflow-hidden bg-slate-950">
-            <video id="remote-video" autoplay playsinline class="w-full h-full object-cover hidden"></video>
-
-            <!-- Màn hình chờ khi đối phương tắt cam hoặc đang đổ chuông -->
-            <div id="remote-call-placeholder" class="flex flex-col items-center justify-center text-center p-6">
-                <div class="relative w-28 h-28 flex items-center justify-center mb-4">
-                    <div id="calling-pulse-ring" class="absolute inset-0 rounded-full bg-indigo-500/40 ring-pulse"></div>
-                    <div id="remote-call-avatar" class="w-24 h-24 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white text-3xl font-extrabold flex items-center justify-center relative z-10 shadow-2xl">
-                        P2
-                    </div>
-                </div>
-                <h3 id="remote-call-name" class="text-xl font-extrabold text-white mb-1">Đối phương</h3>
-                <p id="remote-call-status" class="text-sm text-indigo-300 font-medium">Đang kết nối đường truyền HD...</p>
-            </div>
-
-            <!-- Thanh thông tin trên cùng -->
-            <div class="absolute top-4 left-4 right-4 flex items-center justify-between z-20">
-                <div class="px-3.5 py-2 rounded-2xl bg-black/50 backdrop-blur-md border border-white/10 text-white flex items-center gap-2.5">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span class="text-xs font-bold flex items-center gap-1.5">
-                        <i class="fa-solid fa-lock text-emerald-400 text-[10px]"></i> E2EE HD
-                    </span>
-                    <span class="text-white/30">|</span>
-                    <span id="call-timer" class="text-xs font-mono font-bold">00:00</span>
-                </div>
-
-                <button id="minimize-call-btn" class="px-3.5 py-2 rounded-2xl bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/10 text-white text-xs font-bold flex items-center gap-2 transition">
-                    <i class="fa-solid fa-message"></i>
-                    <span>Nhắn tin / Gửi tệp</span>
-                </button>
-            </div>
-
-            <!-- Khung hình nhỏ PiP của bản thân (Bấm để đổi góc màn hình) -->
-            <div id="local-pip-box" title="Chạm để đổi góc khung hình" class="absolute bottom-28 right-4 w-28 h-40 sm:w-36 sm:h-52 rounded-2xl overflow-hidden bg-slate-900 border-2 border-white/25 shadow-2xl z-20 cursor-pointer transition-all duration-300">
-                <video id="local-video" autoplay playsinline muted class="w-full h-full object-cover mirror-video"></video>
-                <div id="local-pip-placeholder" class="hidden absolute inset-0 bg-slate-900 flex flex-col items-center justify-center text-white">
-                    <i class="fa-solid fa-video-slash text-slate-500 text-lg mb-1"></i>
-                    <span class="text-[10px] text-slate-400">Cam tắt</span>
-                </div>
-                <span class="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/60 text-white text-[9px] font-bold">Bạn</span>
-            </div>
-
-            <!-- Thanh nút điều khiển dưới cùng -->
-            <div class="absolute bottom-6 left-4 right-4 flex items-center justify-center gap-3 sm:gap-5 z-20">
-                <button id="toggle-mic-btn" class="w-13 h-13 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white flex items-center justify-center text-lg transition">
-                    <i class="fa-solid fa-microphone"></i>
-                </button>
-                <button id="toggle-cam-btn" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white flex items-center justify-center text-lg transition">
-                    <i class="fa-solid fa-video"></i>
-                </button>
-                <button id="switch-cam-btn" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white flex items-center justify-center text-lg transition">
-                    <i class="fa-solid fa-camera-rotate"></i>
-                </button>
-                <button id="share-screen-btn" class="hidden sm:flex w-14 h-14 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white items-center justify-center text-lg transition">
-                    <i class="fa-solid fa-desktop"></i>
-                </button>
-                <button id="end-call-btn" class="w-14 h-14 sm:w-16 sm:h-14 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center text-xl shadow-lg shadow-rose-950 transition">
-                    <i class="fa-solid fa-phone-slash"></i>
-                </button>
-            </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Mật Khẩu Giải Mã Tin Nhắn</label>
+          <input id="passInput" type="password" required placeholder="Nhập mật khẩu bảo mật chung..." class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:border-indigo-500" />
         </div>
-    </div>
 
-    <!-- BANNER CUỘC GỌI THU NHỎ -->
-    <div id="active-call-banner" class="hidden bg-emerald-600 text-white px-4 py-2 text-xs font-bold flex items-center justify-between cursor-pointer z-40 shadow-md">
-        <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
-            <span>Đang gọi trực tiếp 1-1 • Chạm để quay lại màn hình gọi</span>
+        <button type="submit" id="loginBtn" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-semibold text-sm shadow-lg transition active:scale-[0.98]">
+          Đăng Nhập & Kết Nối Phòng
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- GIAO DIỆN CHÍNH -->
+  <div id="mainApp" class="hidden flex-col h-full w-full max-w-3xl mx-auto bg-slate-900 border-x border-slate-800">
+    
+    <!-- HEADER -->
+    <header class="flex items-center justify-between px-4 py-3 bg-slate-900/95 border-b border-slate-800 shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="relative">
+          <div id="peerAvatar" class="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center font-bold text-white text-base">?</div>
+          <span id="statusDot" class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-slate-500 border-2 border-slate-900"></span>
         </div>
-        <span id="mini-call-timer" class="font-mono bg-emerald-800 px-2 py-0.5 rounded-lg">00:00</span>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- MÀN HÌNH ĐĂNG NHẬP & MÃ HÓA AES-256 (CHỈ DÀNH CHO 2 NGƯỜI)            -->
-    <!-- ===================================================================== -->
-    <div id="login-screen" class="fixed inset-0 bg-gradient-to-br from-slate-950 via-[#0f172a] to-indigo-950 z-50 flex items-center justify-center p-4 overflow-y-auto pt-safe pb-safe">
-        <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200/80 dark:border-slate-800 my-auto">
-            <div class="flex items-center justify-between mb-6">
-                <div class="flex items-center gap-3">
-                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30">
-                        <i class="fa-solid fa-user-lock text-xl"></i>
-                    </div>
-                    <div>
-                        <h1 class="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">DuoConnect</h1>
-                        <p class="text-xs text-emerald-500 font-semibold flex items-center gap-1">
-                            <i class="fa-solid fa-shield-halved text-[10px]"></i> Mã hóa đầu cuối AES-256 • 2 Người
-                        </p>
-                    </div>
-                </div>
-                <button id="theme-toggle-login" title="Đổi giao diện Sáng/Tối" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center transition">
-                    <i class="fa-solid fa-sun text-amber-400"></i>
-                </button>
-            </div>
-
-            <form id="login-form" class="space-y-4">
-                <!-- Chọn 1 trong 2 vị trí -->
-                <div>
-                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">1. Chọn vị trí của bạn</label>
-                    <div class="grid grid-cols-2 gap-3">
-                        <button type="button" data-role="1" class="role-btn p-3 rounded-2xl border-2 border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50 flex items-center gap-3 text-left transition">
-                            <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white font-extrabold flex items-center justify-center shrink-0">01</div>
-                            <div>
-                                <p class="text-xs font-extrabold text-slate-900 dark:text-white">Thành viên 1</p>
-                                <p class="text-[10px] text-indigo-500 font-semibold">Người khởi tạo</p>
-                            </div>
-                        </button>
-                        <button type="button" data-role="2" class="role-btn p-3 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-3 text-left transition">
-                            <div class="w-10 h-10 rounded-xl bg-purple-600 text-white font-extrabold flex items-center justify-center shrink-0">02</div>
-                            <div>
-                                <p class="text-xs font-extrabold text-slate-900 dark:text-white">Thành viên 2</p>
-                                <p class="text-[10px] text-slate-400 font-semibold">Người tham gia</p>
-                            </div>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Tên hiển thị -->
-                <div>
-                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">2. Tên hiển thị của bạn</label>
-                    <div class="relative">
-                        <i class="fa-regular fa-user absolute left-3.5 top-3.5 text-slate-400 text-sm"></i>
-                        <input type="text" id="display-name-input" required maxlength="24" placeholder="Ví dụ: Anh, Em, Minh..."
-                            class="w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    </div>
-                </div>
-
-                <!-- Mã Phòng (Room ID) -->
-                <div>
-                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">3. Mã Phòng Chung (Room ID)</label>
-                    <div class="relative">
-                        <i class="fa-solid fa-hashtag absolute left-3.5 top-3.5 text-indigo-500 text-sm"></i>
-                        <input type="text" id="room-id-input" required maxlength="30" placeholder="Nhập mã phòng chung 2 người..."
-                            class="w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm font-bold tracking-wide focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    </div>
-                </div>
-
-                <!-- Mật khẩu phòng bí mật (AES-256 Key) -->
-                <div>
-                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">4. Mật Khẩu Bí Mật (Khóa AES-256)</label>
-                    <div class="relative">
-                        <i class="fa-solid fa-key absolute left-3.5 top-3.5 text-amber-500 text-sm"></i>
-                        <input type="password" id="room-password-input" required minlength="4" maxlength="50" placeholder="Nhập mật khẩu bảo mật phòng..."
-                            class="w-full pl-10 pr-11 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                        <button type="button" id="toggle-pwd-visibility" class="absolute right-3 top-2.5 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-                            <i class="fa-regular fa-eye"></i>
-                        </button>
-                    </div>
-                    <p class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
-                        <i class="fa-solid fa-lock text-emerald-500 mr-1"></i> Mật khẩu được băm <b>SHA-256</b> để ẩn địa chỉ mạng và tạo khóa <b>AES-256</b> mã hóa mọi tin nhắn. Sai mật khẩu sẽ tự động từ chối kết nối.
-                    </p>
-                </div>
-
-                <button type="submit" id="connect-btn" class="w-full py-3.5 px-5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 active:scale-[0.99] text-white font-bold rounded-2xl shadow-lg shadow-indigo-500/25 transition flex items-center justify-center gap-2 mt-2">
-                    <i class="fa-solid fa-shield-cat"></i>
-                    <span>Kết Nối Bảo Mật 2 Người</span>
-                </button>
-            </form>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <h2 id="peerNameDisplay" class="font-bold text-sm text-white truncate">Đang chờ người kia...</h2>
+            <span class="px-1.5 py-0.5 text-[10px] rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">AES-256</span>
+          </div>
+          <p id="statusText" class="text-[11px] text-slate-400 truncate">Offline • Tin nhắn gửi sẽ tự đồng bộ khi họ mở máy</p>
         </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button onclick="startCall(false)" title="Gọi thoại" class="p-2.5 rounded-full bg-slate-800 hover:bg-slate-700 text-cyan-400 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+        </button>
+        <button onclick="startCall(true)" title="Gọi Video HD" class="p-2.5 rounded-full bg-slate-800 hover:bg-slate-700 text-emerald-400 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+        </button>
+        <button onclick="toggleMenuModal()" title="Tùy chọn & Bảo mật" class="p-2.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v.01M12 12v.01M12 18v.01"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- THANH CHUYỂN TAB -->
+    <nav class="grid grid-cols-3 bg-slate-950/60 border-b border-slate-800 text-xs font-semibold shrink-0">
+      <button onclick="switchTab('chat')" id="tabChatBtn" class="py-2.5 text-indigo-400 border-b-2 border-indigo-500 flex items-center justify-center gap-1.5">
+        <span>💬 Trò chuyện</span>
+      </button>
+      <button onclick="switchTab('tiktok')" id="tabTiktokBtn" class="py-2.5 text-slate-400 border-b-2 border-transparent flex items-center justify-center gap-1.5">
+        <span>🎵 Lướt Video</span>
+      </button>
+      <button onclick="switchTab('files')" id="tabFilesBtn" class="py-2.5 text-slate-400 border-b-2 border-transparent flex items-center justify-center gap-1.5">
+        <span>📁 Kho File</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: KHUNG CHAT -->
+    <main id="chatTab" class="flex-1 flex flex-col min-h-0 relative">
+      <!-- Tin nhắn ghim -->
+      <div id="pinnedBar" class="hidden px-4 py-2 bg-indigo-950/60 border-b border-indigo-800/50 flex items-center justify-between text-xs">
+        <div class="truncate text-indigo-200"><span class="font-bold text-indigo-400">📌 Đã ghim:</span> <span id="pinnedText"></span></div>
+        <button onclick="unpinMsg()" class="text-slate-400 hover:text-white ml-2">✕</button>
+      </div>
+
+      <!-- Danh sách tin nhắn -->
+      <div id="messagesList" class="flex-1 overflow-y-auto p-4 space-y-3 select-text">
+        <div class="text-center my-4">
+          <span class="px-3 py-1 rounded-full bg-slate-800/80 text-[11px] text-slate-400 border border-slate-700/50">
+            🔒 Tin nhắn được mã hóa AES-256. Gửi được ngay cả khi người kia Offline.
+          </span>
+        </div>
+      </div>
+
+      <!-- Đang nhập -->
+      <div id="typingIndicator" class="hidden px-4 py-1 text-[11px] text-cyan-400 italic">Đối phương đang nhập tin nhắn...</div>
+
+      <!-- Thanh trả lời trích dẫn -->
+      <div id="replyBar" class="hidden px-4 py-2 bg-slate-800/90 border-t border-slate-700 flex items-center justify-between text-xs">
+        <div class="truncate border-l-2 border-cyan-400 pl-2">
+          <div class="text-[10px] text-cyan-400 font-semibold">Đang trả lời</div>
+          <div id="replyPreviewText" class="text-slate-300 truncate"></div>
+        </div>
+        <button onclick="cancelReply()" class="text-slate-400 hover:text-white p-1">✕</button>
+      </div>
+
+      <!-- Thanh công cụ gửi media/file -->
+      <div class="px-3 pt-2 pb-1 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+        <div class="flex items-center gap-3">
+          <label class="flex items-center gap-1.5 cursor-pointer text-emerald-400 font-medium">
+            <input type="checkbox" id="originalQualityToggle" checked class="accent-emerald-500 rounded" />
+            <span>Ảnh gốc 100%</span>
+          </label>
+          <button onclick="triggerLivePhotoPicker()" class="text-amber-400 hover:underline font-medium flex items-center gap-1">
+            <span>◉ Gửi Live Photo</span>
+          </button>
+        </div>
+        <span id="p2pBadge" class="text-[10px] text-slate-500">P2P File: Chờ Online</span>
+      </div>
+
+      <!-- Ô nhập tin nhắn -->
+      <form id="chatForm" class="p-3 bg-slate-900 flex items-end gap-2 shrink-0">
+        <input type="file" id="fileInput" class="hidden" multiple />
+        <input type="file" id="livePhotoInput" accept="image/*,video/quicktime,video/mp4" multiple class="hidden" />
+        
+        <button type="button" onclick="document.getElementById('fileInput').click()" title="Gửi Ảnh gốc / Tệp tới 500MB" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-400 shrink-0 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
+        </button>
+
+        <textarea id="msgInput" rows="1" placeholder="Nhắn tin (gửi được cả khi Offline)..." class="flex-1 max-h-28 px-3.5 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:border-indigo-500 resize-none"></textarea>
+
+        <button type="submit" class="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white shrink-0 transition shadow">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+        </button>
+      </form>
+    </main>
+
+    <!-- TAB 2: LƯỚT VIDEO TIKTOK / FACEBOOK CHUNG -->
+    <section id="tiktokTab" class="hidden flex-1 flex flex-col min-h-0 bg-black">
+      <div class="p-3 bg-slate-900 border-b border-slate-800 flex gap-2 shrink-0">
+        <input id="videoUrlInput" type="url" placeholder="Dán link TikTok, Facebook Reels hoặc YouTube Shorts..." class="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none focus:border-pink-500" />
+        <button onclick="addSharedVideo()" class="px-3.5 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-semibold shrink-0">Thêm vào Feed</button>
+      </div>
+      <div id="videoFeedContainer" class="tiktok-snap flex-1">
+        <div class="tiktok-item flex flex-col items-center justify-center p-6 text-center text-slate-400">
+          <div class="text-4xl mb-3">🎬</div>
+          <p class="text-sm font-semibold text-white">Bảng Tin Video Chung 2 Người</p>
+          <p class="text-xs mt-1 max-w-xs">Dán link video TikTok, Facebook hoặc YouTube Shorts vào ô phía trên để cả 2 cùng vuốt xem trực tiếp tại đây.</p>
+          <div class="flex gap-2 mt-4">
+            <a href="https://www.tiktok.com" target="_blank" class="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-medium border border-slate-700">Mở App TikTok ↗</a>
+            <a href="https://www.facebook.com/watch" target="_blank" class="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-medium border border-slate-700">Mở Facebook Watch ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: KHO LƯU TRỮ MEDIA & FILE -->
+    <section id="filesTab" class="hidden flex-1 overflow-y-auto p-4 space-y-3">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Ảnh gốc, Live Photo & Tệp đã nhận</h3>
+      <div id="sharedFilesList" class="grid grid-cols-2 gap-2.5">
+        <p class="col-span-2 text-xs text-slate-500 text-center py-8">Chưa có tệp hoặc hình ảnh nào trong phiên này.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- MÀN HÌNH GỌI VIDEO HD -->
+  <div id="callModal" class="hidden fixed inset-0 z-50 bg-slate-950 flex flex-col">
+    <div class="relative flex-1 bg-black flex items-center justify-center overflow-hidden">
+      <video id="remoteVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+      <div id="callStatusOverlay" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/80">
+        <div class="w-20 h-20 rounded-full bg-indigo-600 flex items-center justify-center text-2xl font-bold text-white relative ring-anim mb-4" id="callAvatar">?</div>
+        <p id="callStatusLabel" class="text-base font-semibold text-white">Đang gọi...</p>
+      </div>
+      <video id="localVideo" autoplay playsinline muted class="absolute top-4 right-4 w-28 h-40 object-cover rounded-2xl border-2 border-slate-700 shadow-xl bg-slate-900"></video>
     </div>
-
-    <!-- ===================================================================== -->
-    <!-- GIAO DIỆN ỨNG DỤNG CHÍNH (CHAT + LƯỚT VIDEO TIKTOK + KHO LƯU TRỮ)     -->
-    <!-- ===================================================================== -->
-    <div id="app-container" class="hidden flex-1 flex flex-col h-full w-full max-w-5xl mx-auto bg-white dark:bg-slate-900 shadow-2xl overflow-hidden relative pt-safe pb-safe border-x border-slate-200/60 dark:border-slate-800/80">
-
-        <!-- HEADER CHÍNH -->
-        <header class="h-16 px-3 sm:px-5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 z-20">
-            <!-- Thông tin đối phương & Trạng thái kết nối -->
-            <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                <div id="partner-avatar" class="w-10 h-10 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-500 font-extrabold flex items-center justify-center text-sm shrink-0 relative">
-                    <span id="partner-initials">?</span>
-                    <span id="partner-status-dot" class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 bg-amber-500 animate-pulse"></span>
-                </div>
-                <div class="min-w-0">
-                    <div class="flex items-center gap-1.5">
-                        <h2 id="partner-name-header" class="font-extrabold text-slate-900 dark:text-white text-sm sm:text-base truncate">Đang chờ đối phương...</h2>
-                        <span title="Mã hóa đầu cuối AES-256 đang bật" class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 text-[10px] font-bold shrink-0">
-                            <i class="fa-solid fa-lock"></i> AES-256
-                        </span>
-                    </div>
-                    <p id="connection-status-text" class="text-[11px] text-amber-500 font-medium truncate">Đang kết nối máy chủ định tuyến...</p>
-                </div>
-            </div>
-
-            <!-- Các nút chức năng: Gọi Thoại, Gọi Video, Xóa lịch sử, Thoát -->
-            <div class="flex items-center gap-1 sm:gap-2 shrink-0">
-                <button id="start-audio-call-btn" title="Gọi Thoại 1-1" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 flex items-center justify-center transition">
-                    <i class="fa-solid fa-phone text-sm"></i>
-                </button>
-                <button id="start-video-call-btn" title="Gọi Video HD 1-1" class="px-3 h-9 sm:h-10 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
-                    <i class="fa-solid fa-video"></i>
-                    <span class="hidden sm:inline">Gọi Video</span>
-                </button>
-                <button id="nuke-history-btn" title="Xóa sạch lịch sử tin nhắn trên cả 2 máy" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 flex items-center justify-center transition">
-                    <i class="fa-solid fa-fire-flame-curved text-sm"></i>
-                </button>
-                <button id="logout-btn" title="Thoát phòng" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center transition">
-                    <i class="fa-solid fa-right-from-bracket text-sm"></i>
-                </button>
-            </div>
-        </header>
-
-        <!-- THANH ĐIỀU HƯỚNG 3 TAB (NHẮN TIN | LƯỚT VIDEO TIKTOK | KHO LƯU TRỮ) -->
-        <nav class="grid grid-cols-3 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 px-2 py-1.5 gap-1.5 shrink-0 z-10">
-            <button id="tab-btn-chat" class="main-tab-btn py-2 rounded-xl bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition">
-                <i class="fa-solid fa-comments"></i>
-                <span>Nhắn Tin</span>
-                <span id="chat-unread-dot" class="hidden w-2 h-2 rounded-full bg-rose-500"></span>
-            </button>
-            <button id="tab-btn-tiktok" class="main-tab-btn py-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition">
-                <i class="fa-brands fa-tiktok"></i>
-                <span>Lướt Video</span>
-                <span id="tiktok-count-badge" class="px-1.5 py-0.2 rounded-full bg-pink-500/15 text-pink-500 text-[10px]">0</span>
-            </button>
-            <button id="tab-btn-vault" class="main-tab-btn py-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition">
-                <i class="fa-solid fa-folder-open"></i>
-                <span>Kho Tệp</span>
-                <span id="vault-count-badge" class="px-1.5 py-0.2 rounded-full bg-indigo-500/15 text-indigo-500 text-[10px]">0</span>
-            </button>
-        </nav>
-
-        <!-- ================================================================= -->
-        <!-- VIEW 1: KHUNG CHAT BẢO MẬT 2 NGƯỜI                                -->
-        <!-- ================================================================= -->
-        <section id="view-chat" class="flex-1 flex flex-col overflow-hidden relative bg-slate-50/60 dark:bg-[#0b101b]">
-            <!-- Thanh Tin Nhắn Ghim -->
-            <div id="pinned-bar" class="hidden bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 flex items-center justify-between gap-3 z-10">
-                <div id="pinned-jump-btn" class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
-                    <i class="fa-solid fa-thumbtack text-amber-500 text-xs shrink-0"></i>
-                    <p id="pinned-preview-text" class="text-xs text-slate-700 dark:text-slate-200 truncate font-medium">...</p>
-                </div>
-                <button id="unpin-msg-btn" class="p-1 text-amber-500 hover:bg-amber-500/20 rounded-lg">
-                    <i class="fa-solid fa-xmark text-xs"></i>
-                </button>
-            </div>
-
-            <!-- Danh sách tin nhắn -->
-            <div id="messages-list" class="flex-1 overflow-y-auto p-3 sm:p-5 space-y-2.5 scroll-smooth">
-                <!-- Tin nhắn render bằng JS -->
-            </div>
-
-            <!-- Chỉ báo đang soạn tin -->
-            <div id="typing-indicator" class="hidden px-4 py-1 text-xs text-indigo-400 flex items-center gap-2">
-                <span class="flex gap-1">
-                    <span class="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce"></span>
-                    <span class="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce" style="animation-delay:0.15s"></span>
-                    <span class="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce" style="animation-delay:0.3s"></span>
-                </span>
-                <span id="typing-text">Đối phương đang nhập...</span>
-            </div>
-
-            <!-- Thanh Trả Lời Trích Dẫn (Reply) -->
-            <div id="reply-bar" class="hidden bg-slate-100 dark:bg-slate-800/90 border-t border-slate-200 dark:border-slate-700 px-4 py-2 flex items-center justify-between gap-3">
-                <div class="border-l-4 border-indigo-500 pl-2.5 min-w-0">
-                    <p class="text-[11px] font-bold text-indigo-500">Trả lời <span id="reply-target-name">...</span></p>
-                    <p id="reply-target-text" class="text-xs text-slate-500 dark:text-slate-300 truncate max-w-md">...</p>
-                </div>
-                <button id="cancel-reply-btn" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <!-- Popover Chọn Ảnh / Live Photo & Công tắc Ảnh Gốc 100% -->
-            <div id="media-options-popover" class="hidden absolute bottom-20 left-3 sm:left-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-4 z-30 w-76 sm:w-80 space-y-3">
-                <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
-                    <div>
-                        <p class="text-xs font-extrabold text-slate-800 dark:text-white flex items-center gap-1.5">
-                            <i class="fa-solid fa-gem text-amber-400"></i> Gửi Ảnh Gốc 100%
-                        </p>
-                        <p class="text-[10px] text-slate-400">Giữ nguyên độ nét & định dạng gốc</p>
-                    </div>
-                    <label class="relative inline-flex items-center cursor-pointer">
-                        <input type="checkbox" id="original-quality-toggle" checked class="sr-only peer">
-                        <div class="w-10 h-5 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
-                    </label>
-                </div>
-
-                <label class="flex items-center gap-3 p-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 cursor-pointer transition">
-                    <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-                        <i class="fa-regular fa-image"></i>
-                    </div>
-                    <div>
-                        <p class="text-xs font-bold">Chọn Ảnh từ Thư viện</p>
-                        <p class="text-[10px] opacity-75">Hỗ trợ JPG, PNG, HEIC, RAW, Motion Photo</p>
-                    </div>
-                    <input type="file" id="image-upload-input" accept="image/*" multiple class="hidden">
-                </label>
-
-                <label class="flex items-center gap-3 p-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 cursor-pointer transition">
-                    <div class="w-9 h-9 rounded-xl bg-amber-500 text-black flex items-center justify-center shrink-0 font-extrabold text-xs">
-                        LIVE
-                    </div>
-                    <div>
-                        <p class="text-xs font-bold">Tạo & Gửi Live Photo</p>
-                        <p class="text-[10px] opacity-75">Chọn cùng lúc 1 Ảnh + 1 Video ngắn (.mov/.mp4)</p>
-                    </div>
-                    <input type="file" id="livephoto-upload-input" accept="image/*,video/*" multiple class="hidden">
-                </label>
-            </div>
-
-            <!-- Popover Kho GIF Động -->
-            <div id="gif-popover" class="hidden absolute bottom-20 left-3 sm:left-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-3.5 z-30 w-80 sm:w-96">
-                <div class="flex items-center justify-between mb-2.5">
-                    <span class="text-xs font-extrabold flex items-center gap-1.5">
-                        <span class="px-1.5 py-0.5 bg-pink-600 text-white rounded text-[10px]">GIF</span> Ảnh Động
-                    </span>
-                    <label class="cursor-pointer px-2.5 py-1 rounded-xl bg-pink-500/15 text-pink-500 hover:bg-pink-500/25 text-[11px] font-bold transition">
-                        <i class="fa-solid fa-upload mr-1"></i> Tải .GIF từ máy
-                        <input type="file" id="upload-gif-input" accept="image/gif" class="hidden">
-                    </label>
-                </div>
-                <input type="text" id="gif-search-input" placeholder="Tìm GIF (vui, tim, haha, ok, ôm...)"
-                    class="w-full px-3 py-1.5 mb-2.5 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-pink-500">
-                <div id="gif-grid" class="grid grid-cols-3 gap-2 max-h-52 overflow-y-auto"></div>
-            </div>
-
-            <!-- Popover Emoji -->
-            <div id="emoji-popover" class="hidden absolute bottom-20 right-3 sm:right-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-3 z-30 w-72">
-                <div id="emoji-list" class="grid grid-cols-8 gap-1 text-xl"></div>
-            </div>
-
-            <!-- Vùng kéo thả tệp -->
-            <div id="dropzone-overlay" class="hidden absolute inset-0 bg-indigo-600/90 backdrop-blur-xs z-40 flex flex-col items-center justify-center text-white p-6 text-center pointer-events-none">
-                <i class="fa-solid fa-cloud-arrow-up text-5xl mb-3 animate-bounce"></i>
-                <h3 class="text-lg font-extrabold">Thả tệp hoặc ảnh gốc vào đây</h3>
-                <p class="text-xs text-indigo-100 mt-1">Hỗ trợ tệp lớn tới 500MB • Mã hóa AES-256</p>
-            </div>
-
-            <!-- Thanh Nhập Tin Nhắn -->
-            <footer class="p-2.5 sm:p-3.5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shrink-0">
-                <form id="chat-form" class="flex items-end gap-1.5 sm:gap-2">
-                    <!-- Gửi Tệp 500MB -->
-                    <label title="Gửi Tệp lớn tới 500MB (ZIP, MP4, PDF, APK...)" class="p-2.5 text-slate-500 hover:text-indigo-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer transition shrink-0">
-                        <i class="fa-solid fa-paperclip text-lg"></i>
-                        <input type="file" id="file-upload-input" multiple class="hidden">
-                    </label>
-
-                    <!-- Mở menu Ảnh Gốc & Live Photo -->
-                    <button type="button" id="toggle-media-btn" title="Gửi Ảnh Gốc & Live Photo" class="p-2.5 text-slate-500 hover:text-emerald-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition shrink-0 relative">
-                        <i class="fa-regular fa-image text-lg"></i>
-                        <span id="hd-dot-indicator" class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500"></span>
-                    </button>
-
-                    <!-- Nút GIF -->
-                    <button type="button" id="toggle-gif-btn" title="Gửi ảnh động GIF" class="px-2 py-2.5 text-slate-500 hover:text-pink-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition shrink-0 font-extrabold text-xs">
-                        GIF
-                    </button>
-
-                    <!-- Ô nhập text -->
-                    <div class="flex-1 bg-slate-100 dark:bg-slate-800 rounded-2xl flex items-end border border-transparent focus-within:border-indigo-500 focus-within:bg-white dark:focus-within:bg-slate-950 transition">
-                        <textarea id="msg-textarea" rows="1" placeholder="Nhắn tin bảo mật, dán link TikTok..."
-                            class="w-full bg-transparent px-3.5 py-2.5 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none resize-none max-h-28 leading-relaxed"></textarea>
-                        <button type="button" id="toggle-emoji-btn" class="p-2.5 text-slate-400 hover:text-amber-400 transition shrink-0">
-                            <i class="fa-regular fa-face-smile text-lg"></i>
-                        </button>
-                    </div>
-
-                    <!-- Nút Gửi -->
-                    <button type="submit" id="send-msg-btn" disabled
-                        class="p-3 sm:px-4 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 text-white font-bold rounded-2xl transition shrink-0 shadow-sm">
-                        <i class="fa-solid fa-paper-plane text-sm"></i>
-                    </button>
-                </form>
-            </footer>
-        </section>
-
-        <!-- ================================================================= -->
-        <!-- VIEW 2: LƯỚT VIDEO DỌC KIỂU TIKTOK CHUNG CỦA 2 NGƯỜI              -->
-        <!-- ================================================================= -->
-        <section id="view-tiktok" class="hidden flex-1 flex flex-col overflow-hidden bg-black relative">
-            <!-- Thanh thêm link video vào danh sách lướt chung -->
-            <div class="p-2.5 bg-slate-950/90 backdrop-blur-md border-b border-white/10 flex items-center gap-2 z-20 shrink-0">
-                <div class="flex-1 relative">
-                    <i class="fa-brands fa-tiktok absolute left-3 top-2.5 text-pink-500 text-xs"></i>
-                    <input type="url" id="tiktok-url-input" placeholder="Dán link TikTok, Facebook Reels hoặc YouTube Shorts..."
-                        class="w-full pl-8 pr-3 py-2 bg-white/10 text-white placeholder-slate-400 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-pink-500">
-                </div>
-                <button id="add-tiktok-video-btn" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white text-xs font-bold shrink-0 transition">
-                    <i class="fa-solid fa-plus mr-1"></i> Thêm
-                </button>
-                <a href="https://www.tiktok.com" target="_blank" rel="noopener" title="Mở app TikTok chính thức" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs shrink-0">
-                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                </a>
-            </div>
-
-            <!-- Danh sách cuộn dọc toàn màn hình -->
-            <div id="tiktok-feed-container" class="flex-1 tiktok-snap-container relative">
-                <!-- Các video render bằng JS -->
-            </div>
-        </section>
-
-        <!-- ================================================================= -->
-        <!-- VIEW 3: KHO LƯU TRỮ CHUNG (ẢNH GỐC, LIVE PHOTO & TỆP 500MB)       -->
-        <!-- ================================================================= -->
-        <section id="view-vault" class="hidden flex-1 flex flex-col overflow-hidden bg-slate-50 dark:bg-[#0b101b]">
-            <div class="p-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
-                <div class="flex gap-2">
-                    <button id="vault-subtab-media" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold transition">
-                        Ảnh Gốc & Live Photo (<span id="vault-media-num">0</span>)
-                    </button>
-                    <button id="vault-subtab-files" class="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold transition">
-                        Tệp Đính Kèm (<span id="vault-files-num">0</span>)
-                    </button>
-                </div>
-            </div>
-            <div id="vault-grid-content" class="flex-1 overflow-y-auto p-4">
-                <!-- Render bằng JS -->
-            </div>
-        </section>
+    <div class="p-6 bg-slate-900 border-t border-slate-800 flex items-center justify-center gap-6">
+      <button onclick="toggleMute()" id="muteBtn" class="p-4 rounded-full bg-slate-800 text-white">🎤</button>
+      <button onclick="endCall()" class="p-4 rounded-full bg-rose-600 text-white shadow-lg px-8 font-bold text-sm">Kết thúc</button>
+      <button onclick="toggleCam()" id="camBtn" class="p-4 rounded-full bg-slate-800 text-white">📷</button>
     </div>
-
-    <!-- ===================================================================== -->
-    <!-- LOGIC XỬ LÝ: WEB CRYPTO AES-256 + PEERJS P2P + 500MB CHUNK + WEBRTC   -->
-    <!-- ===================================================================== -->
-    <script>
-        // 1. PWA Manifest động cho iOS/Android
-        (function initManifest() {
-            const manifest = {
-                name: "DuoConnect - Nhắn Tin & Gọi Video 2 Người",
-                short_name: "DuoConnect",
-                start_url: ".",
-                display: "standalone",
-                background_color: "#090d16",
-                theme_color: "#4f46e5",
-                icons: [
-                    { src: "https://placehold.co/192x192/4f46e5/ffffff?text=Duo", sizes: "192x192", type: "image/png" },
-                    { src: "https://placehold.co/512x512/4f46e5/ffffff?text=Duo", sizes: "512x512", type: "image/png" }
-                ]
-            };
-            const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
-            const link = document.createElement('link');
-            link.rel = 'manifest';
-            link.href = URL.createObjectURL(blob);
-            document.head.appendChild(link);
-        })();
-
-        // 2. Dữ liệu GIF & Emoji
-        const BUILTIN_GIFS = [
-            { tags: 'tim yeu love heart', url: 'https://media.giphy.com/media/26BRv0ThflsHCqDrG/giphy.gif' },
-            { tags: 'haha vui cuoi lol', url: 'https://media.giphy.com/media/10JhviFuU2gWD6/giphy.gif' },
-            { tags: 'om hug thuong', url: 'https://media.giphy.com/media/lrr9rHuoJOE0w/giphy.gif' },
-            { tags: 'ok tuyet voi like', url: 'https://media.giphy.com/media/111ebonMs90YLu/giphy.gif' },
-            { tags: 'hello xin chao hi', url: 'https://media.giphy.com/media/Cmr1OMJ2FN0B2/giphy.gif' },
-            { tags: 'khoc buon sad cry', url: 'https://media.giphy.com/media/d2lcHJTG5Tscg/giphy.gif' },
-            { tags: 'hon kiss moah', url: 'https://media.giphy.com/media/G3va31oEEnIkM/giphy.gif' },
-            { tags: 'bat ngo omg wow', url: 'https://media.giphy.com/media/5VKbvrjxpVJCM/giphy.gif' },
-            { tags: 'nhay mua dance', url: 'https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif' }
-        ];
-        const EMOJIS = ['❤️', '😘', '😂', '🥰', '👍', '🔥', '😭', '😮', '🥺', '🙏', '🎉', '✨', '💯', '😍', '🤔', '🤗', '👌', '💪', '🥳', '😎', '🤝', '💖', '🌹', '⚡'];
-
-        // 3. Trạng thái ứng dụng (State)
-        const state = {
-            role: '1', // '1' hoặc '2'
-            myName: '',
-            roomId: '',
-            password: '',
-            aesKey: null,
-            authVerifier: '',
-            peer: null,
-            conn: null,
-            isAuthenticated: false,
-            partnerName: 'Đối phương',
-            partnerOnline: false,
-            messages: [],
-            pinnedMsg: null,
-            replyTo: null,
-            tiktokFeed: [],
-            activeMainTab: 'chat',
-            vaultSubtab: 'media',
-            // Truyền tệp 500MB Streaming
-            activeTransfers: {}, // { transferId: { cancelled, receivedChunks, meta } }
-            wakeLock: null,
-            // WebRTC Video/Audio Call 1-1
-            inCall: false,
-            callType: 'video',
-            mediaCall: null,
-            localStream: null,
-            micEnabled: true,
-            camEnabled: true,
-            facingMode: 'user',
-            pipCorner: 0,
-            callStartTime: null,
-            callTimer: null,
-            incomingCallType: 'video',
-            ringtoneTimer: null,
-            reconnectTimer: null
-        };
-
-        const $ = (id) => document.getElementById(id);
-
-        // =========================================================================
-        // 4. HỆ THỐNG MÃ HÓA WEB CRYPTO API (SHA-256 + PBKDF2 + AES-GCM 256-BIT)
-        // =========================================================================
-        async function sha256Hex(text) {
-            const data = new TextEncoder().encode(text);
-            const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-            return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
-        }
-
-        async function deriveRoomCrypto(roomId, password) {
-            const cleanRoom = roomId.trim().toLowerCase();
-            // Băm SHA-256 tạo ID phòng ẩn trên PeerJS Cloud (không lộ tên phòng & mật khẩu)
-            const roomHash = await sha256Hex(`DUOCONNECT_V2::${cleanRoom}::${password}`);
-            const myPeerId = `dc2_${roomHash.substring(0, 28)}_p${state.role}`;
-            const partnerPeerId = `dc2_${roomHash.substring(0, 28)}_p${state.role === '1' ? '2' : '1'}`;
-            const authVerifier = await sha256Hex(`VERIFY::${roomHash}`);
-
-            // Dẫn xuất khóa AES-GCM 256-bit bằng PBKDF2
-            const enc = new TextEncoder();
-            const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
-            const salt = enc.encode(`salt_${cleanRoom}_duoconnect`);
-            const aesKey = await crypto.subtle.deriveKey(
-                { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
-                keyMaterial,
-                { name: 'AES-GCM', length: 256 },
-                false,
-                ['encrypt', 'decrypt']
-            );
-
-            return { myPeerId, partnerPeerId, aesKey, authVerifier };
-        }
-
-        async function encryptPayload(obj) {
-            const iv = crypto.getRandomValues(new Uint8Array(12));
-            const encoded = new TextEncoder().encode(JSON.stringify(obj));
-            const cipherBuffer = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, state.aesKey, encoded);
-            return {
-                iv: Array.from(iv),
-                data: Array.from(new Uint8Array(cipherBuffer))
-            };
-        }
-
-        async function decryptPayload(packet) {
-            const iv = new Uint8Array(packet.iv);
-            const data = new Uint8Array(packet.data);
-            const plainBuffer = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, state.aesKey, data);
-            return JSON.parse(new TextDecoder().decode(plainBuffer));
-        }
-
-        // =========================================================================
-        // 5. TIỆN ÍCH GIAO DIỆN & MODAL
-        // =========================================================================
-        function showModal(title, message, onConfirm = null, showCancel = false, isDanger = false) {
-            $('modal-title').textContent = title;
-            $('modal-message').textContent = message;
-            $('modal-cancel-btn').classList.toggle('hidden', !showCancel);
-            $('modal-icon-box').className = isDanger
-                ? 'w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0'
-                : 'w-10 h-10 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center shrink-0';
-            $('modal-confirm-btn').className = isDanger
-                ? 'px-5 py-2.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition'
-                : 'px-5 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition';
-
-            $('custom-modal').classList.remove('hidden');
-            $('custom-modal').classList.add('flex');
-
-            const close = () => {
-                $('custom-modal').classList.add('hidden');
-                $('custom-modal').classList.remove('flex');
-                $('modal-confirm-btn').onclick = null;
-                $('modal-cancel-btn').onclick = null;
-            };
-            $('modal-confirm-btn').onclick = () => { close(); if (onConfirm) onConfirm(); };
-            $('modal-cancel-btn').onclick = close;
-        }
-
-        function escapeHTML(str) {
-            if (!str) return '';
-            return str.replace(/[&<>'"]/g, t => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[t]));
-        }
-
-        function formatBytes(bytes) {
-            if (!bytes) return '0 B';
-            const k = 1024;
-            const sizes = ['B', 'KB', 'MB', 'GB'];
-            const i = Math.floor(Math.log(bytes) / Math.log(k));
-            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-        }
-
-        function formatTime(ts) {
-            const d = new Date(ts || Date.now());
-            return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
-        }
-
-        async function requestWakeLock() {
-            try {
-                if ('wakeLock' in navigator && !state.wakeLock) {
-                    state.wakeLock = await navigator.wakeLock.request('screen');
-                    state.wakeLock.addEventListener('release', () => { state.wakeLock = null; });
-                }
-            } catch (e) {}
-        }
-
-        function releaseWakeLock() {
-            if (state.wakeLock) {
-                state.wakeLock.release().catch(() => {});
-                state.wakeLock = null;
-            }
-        }
-
-        // Theme toggle
-        $('theme-toggle-login').onclick = () => {
-            const isDark = document.documentElement.classList.toggle('dark');
-            $('theme-toggle-login').innerHTML = isDark ? '<i class="fa-solid fa-sun text-amber-400"></i>' : '<i class="fa-solid fa-moon"></i>';
-        };
-
-        // =========================================================================
-        // 6. ĐĂNG NHẬP & KẾT NỐI P2P CÓ BẮT TAY XÁC THỰC MẬT KHẨU
-        // =========================================================================
-        document.querySelectorAll('.role-btn').forEach(btn => {
-            btn.onclick = () => {
-                state.role = btn.dataset.role;
-                document.querySelectorAll('.role-btn').forEach(b => {
-                    const active = b.dataset.role === state.role;
-                    b.className = active
-                        ? 'role-btn p-3 rounded-2xl border-2 border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50 flex items-center gap-3 text-left transition'
-                        : 'role-btn p-3 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-3 text-left transition';
-                });
-            };
-        });
-
-        $('toggle-pwd-visibility').onclick = () => {
-            const inp = $('room-password-input');
-            const isPwd = inp.type === 'password';
-            inp.type = isPwd ? 'text' : 'password';
-            $('toggle-pwd-visibility').innerHTML = isPwd ? '<i class="fa-regular fa-eye-slash"></i>' : '<i class="fa-regular fa-eye"></i>';
-        };
-
-        // Khôi phục thông tin đăng nhập gần nhất (trừ mật khẩu)
-        const savedProfile = JSON.parse(localStorage.getItem('duoconnect_profile') || '{}');
-        if (savedProfile.name) $('display-name-input').value = savedProfile.name;
-        if (savedProfile.roomId) $('room-id-input').value = savedProfile.roomId;
-
-        $('login-form').onsubmit = async (e) => {
-            e.preventDefault();
-            const name = $('display-name-input').value.trim();
-            const roomId = $('room-id-input').value.trim();
-            const password = $('room-password-input').value;
-            if (!name || !roomId || !password) return;
-
-            $('connect-btn').disabled = true;
-            $('connect-btn').innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang tạo khóa AES-256...</span>';
-
-            try {
-                state.myName = name;
-                state.roomId = roomId;
-                state.password = password;
-                localStorage.setItem('duoconnect_profile', JSON.stringify({ name, roomId }));
-
-                const cryptoData = await deriveRoomCrypto(roomId, password);
-                state.aesKey = cryptoData.aesKey;
-                state.authVerifier = cryptoData.authVerifier;
-
-                initPeerConnection(cryptoData.myPeerId, cryptoData.partnerPeerId);
-            } catch (err) {
-                $('connect-btn').disabled = false;
-                $('connect-btn').innerHTML = '<i class="fa-solid fa-shield-cat"></i> <span>Kết Nối Bảo Mật 2 Người</span>';
-                showModal("Lỗi khởi tạo bảo mật", "Trình duyệt không hỗ trợ Web Crypto API. Vui lòng dùng Chrome hoặc Safari bản mới.");
-            }
-        };
-
-        function initPeerConnection(myPeerId, partnerPeerId) {
-            if (state.peer) state.peer.destroy();
-
-            const peer = new Peer(myPeerId, {
-                debug: 0,
-                config: {
-                    iceServers: [
-                        { urls: 'stun:stun.l.google.com:19302' },
-                        { urls: 'stun:stun1.l.google.com:19302' },
-                        { urls: 'stun:global.stun.twilio.com:3478' }
-                    ]
-                }
-            });
-            state.peer = peer;
-
-            peer.on('open', () => {
-                $('login-screen').classList.add('hidden');
-                $('app-container').classList.remove('hidden');
-                $('connect-btn').disabled = false;
-                $('connect-btn').innerHTML = '<i class="fa-solid fa-shield-cat"></i> <span>Kết Nối Bảo Mật 2 Người</span>';
-
-                updatePartnerUI(false, 'Đang chờ người thứ 2 vào phòng...');
-                renderMessages();
-                renderTikTokFeed();
-
-                // Chủ động kết nối tới đối phương
-                connectToPartner(partnerPeerId);
-
-                // Tự động thử kết nối lại mỗi 5s nếu đối phương chưa online
-                if (state.reconnectTimer) clearInterval(state.reconnectTimer);
-                state.reconnectTimer = setInterval(() => {
-                    if (!state.conn || !state.conn.open) {
-                        connectToPartner(partnerPeerId);
-                    }
-                }, 5000);
-            });
-
-            // Nhận kết nối DataChannel từ đối phương
-            peer.on('connection', (incomingConn) => {
-                setupDataChannel(incomingConn);
-            });
-
-            // Nhận cuộc gọi Video/Audio đến
-            peer.on('call', (incomingMediaCall) => {
-                if (!state.isAuthenticated) {
-                    incomingMediaCall.close();
-                    return;
-                }
-                handleIncomingMediaCall(incomingMediaCall);
-            });
-
-            peer.on('error', (err) => {
-                if (err.type === 'unavailable-id') {
-                    showModal("Vị trí đã có người dùng", `Thành viên ${state.role} trong phòng này đang trực tuyến trên một máy khác. Hãy chọn vị trí còn lại.`, () => {
-                        $('app-container').classList.add('hidden');
-                        $('login-screen').classList.remove('hidden');
-                    });
-                } else if (err.type === 'peer-unavailable') {
-                    // Đối phương chưa mở app - giữ trạng thái chờ
-                } else {
-                    updatePartnerUI(false, 'Đang kết nối lại mạng...');
-                }
-            });
-        }
-
-        function connectToPartner(partnerPeerId) {
-            if (!state.peer || state.peer.disconnected) return;
-            if (state.conn && state.conn.open) return;
-            const conn = state.peer.connect(partnerPeerId, { reliable: true });
-            setupDataChannel(conn);
-        }
-
-        function setupDataChannel(conn) {
-            if (state.conn && state.conn.open && state.conn !== conn) {
-                conn.close();
-                return;
-            }
-            state.conn = conn;
-            state.isAuthenticated = false;
-
-            conn.on('open', async () => {
-                // Gửi gói tin bắt tay xác thực mật khẩu đã mã hóa AES-256
-                const handshake = await encryptPayload({
-                    kind: 'HANDSHAKE',
-                    verifier: state.authVerifier,
-                    senderName: state.myName
-                });
-                conn.send(JSON.stringify({ encrypted: true, packet: handshake }));
-            });
-
-            conn.on('data', async (raw) => {
-                try {
-                    // Xử lý gói nhị phân của tệp 500MB (Binary Frame)
-                    if (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) {
-                        handleIncomingBinaryChunk(raw);
-                        return;
-                    }
-
-                    const parsed = JSON.parse(raw);
-                    if (!parsed.encrypted) return;
-
-                    let msg;
-                    try {
-                        msg = await decryptPayload(parsed.packet);
-                    } catch (decryptErr) {
-                        // Giải mã thất bại -> Sai mật khẩu phòng!
-                        conn.close();
-                        showModal("Sai mật khẩu phòng!", "Đối phương đang kết nối với mật khẩu không khớp. Vui lòng kiểm tra lại mật khẩu chung của 2 người.", null, false, true);
-                        return;
-                    }
-
-                    if (msg.kind === 'HANDSHAKE') {
-                        if (msg.verifier !== state.authVerifier) {
-                            conn.close();
-                            return;
-                        }
-                        state.isAuthenticated = true;
-                        state.partnerName = msg.senderName || 'Đối phương';
-                        updatePartnerUI(true, '● Đang trực tuyến (Kết nối trực tiếp P2P)');
-
-                        // Gửi phản hồi xác thực & đồng bộ danh sách video TikTok chung
-                        await sendEncrypted({
-                            kind: 'HANDSHAKE_ACK',
-                            senderName: state.myName,
-                            tiktokFeed: state.tiktokFeed
-                        });
-                        return;
-                    }
-
-                    if (msg.kind === 'HANDSHAKE_ACK') {
-                        state.isAuthenticated = true;
-                        state.partnerName = msg.senderName || 'Đối phương';
-                        updatePartnerUI(true, '● Đang trực tuyến (Kết nối trực tiếp P2P)');
-                        if (Array.isArray(msg.tiktokFeed) && msg.tiktokFeed.length > 0 && state.tiktokFeed.length === 0) {
-                            state.tiktokFeed = msg.tiktokFeed;
-                            renderTikTokFeed();
-                        }
-                        return;
-                    }
-
-                    if (!state.isAuthenticated) return;
-                    handleDecryptedMessage(msg);
-                } catch (e) {
-                    console.error("Data error:", e);
-                }
-            });
-
-            conn.on('close', () => {
-                state.isAuthenticated = false;
-                updatePartnerUI(false, 'Đối phương đã ngoại tuyến');
-            });
-        }
-
-        async function sendEncrypted(payloadObj) {
-            if (!state.conn || !state.conn.open) return false;
-            const packet = await encryptPayload(payloadObj);
-            state.conn.send(JSON.stringify({ encrypted: true, packet }));
-            return true;
-        }
-
-        function updatePartnerUI(isOnline, statusText) {
-            state.partnerOnline = isOnline;
-            $('partner-name-header').textContent = isOnline ? state.partnerName : (state.partnerName !== 'Đối phương' ? state.partnerName : 'Đang chờ đối phương...');
-            $('partner-initials').textContent = state.partnerName !== 'Đối phương' ? state.partnerName.substring(0, 2).toUpperCase() : '?';
-            $('partner-avatar').className = isOnline
-                ? 'w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white font-extrabold flex items-center justify-center text-sm shrink-0 relative shadow-sm'
-                : 'w-10 h-10 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-500 font-extrabold flex items-center justify-center text-sm shrink-0 relative';
-            $('partner-status-dot').className = isOnline
-                ? 'absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 bg-emerald-500'
-                : 'absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 bg-amber-500 animate-pulse';
-            $('connection-status-text').textContent = statusText;
-            $('connection-status-text').className = isOnline
-                ? 'text-[11px] text-emerald-500 font-semibold truncate'
-                : 'text-[11px] text-amber-500 font-medium truncate';
-        }
-
-        // =========================================================================
-        // 7. XỬ LÝ TIN NHẮN, ĐÃ XEM, GHIM, TỰ HỦY LỊCH SỬ & LƯỚT VIDEO CHUNG
-        // =========================================================================
-        function handleDecryptedMessage(msg) {
-            if (msg.kind === 'CHAT_MSG') {
-                state.messages.push({ ...msg.data, isMine: false });
-                renderMessages();
-                updateVaultCounts();
-                if (state.activeMainTab !== 'chat') $('chat-unread-dot').classList.remove('hidden');
-                // Gửi xác nhận Đã xem
-                sendEncrypted({ kind: 'SEEN_ACK', msgId: msg.data.id });
-            }
-            else if (msg.kind === 'SEEN_ACK') {
-                const target = state.messages.find(m => m.id === msg.msgId);
-                if (target) {
-                    target.seen = true;
-                    renderMessages();
-                }
-            }
-            else if (msg.kind === 'TYPING') {
-                $('typing-text').textContent = `${state.partnerName} đang nhập...`;
-                $('typing-indicator').classList.remove('hidden');
-                clearTimeout(window._typingT);
-                window._typingT = setTimeout(() => $('typing-indicator').classList.add('hidden'), 2200);
-            }
-            else if (msg.kind === 'PIN_UPDATE') {
-                state.pinnedMsg = msg.pinnedMsg;
-                updatePinnedBar();
-            }
-            else if (msg.kind === 'NUKE_HISTORY') {
-                state.messages = [];
-                state.pinnedMsg = null;
-                updatePinnedBar();
-                renderMessages();
-                updateVaultCounts();
-                showModal("Lịch sử đã tự hủy", `${state.partnerName} đã xóa toàn bộ lịch sử trò chuyện và tệp trên cả 2 máy.`);
-            }
-            else if (msg.kind === 'FILE_META_START') {
-                prepareIncomingFileTransfer(msg.meta);
-            }
-            else if (msg.kind === 'FILE_TRANSFER_CANCEL') {
-                cancelTransferById(msg.transferId, false);
-            }
-            else if (msg.kind === 'TIKTOK_ADD') {
-                if (!state.tiktokFeed.some(v => v.id === msg.video.id)) {
-                    state.tiktokFeed.unshift(msg.video);
-                    renderTikTokFeed();
-                }
-            }
-            else if (msg.kind === 'CALL_NOTIFY') {
-                state.incomingCallType = msg.callType || 'video';
-            }
-        }
-
-        // Xóa sạch lịch sử cả 2 máy
-        $('nuke-history-btn').onclick = () => {
-            showModal(
-                "Xóa sạch lịch sử cả 2 máy?",
-                "Toàn bộ tin nhắn, ảnh gốc, Live Photo và tệp đính kèm trong phiên trò chuyện này sẽ bị xóa vĩnh viễn trên cả 2 thiết bị.",
-                async () => {
-                    state.messages = [];
-                    state.pinnedMsg = null;
-                    updatePinnedBar();
-                    renderMessages();
-                    updateVaultCounts();
-                    await sendEncrypted({ kind: 'NUKE_HISTORY' });
-                },
-                true,
-                true
-            );
-        };
-
-        $('logout-btn').onclick = () => {
-            showModal("Thoát khỏi phòng?", "Kết nối P2P hiện tại sẽ ngắt và toàn bộ dữ liệu trên RAM sẽ được xóa sạch.", () => {
-                if (state.inCall) endCall();
-                if (state.peer) state.peer.destroy();
-                location.reload();
-            }, true);
-        };
-
-        // =========================================================================
-        // 8. GỬI ẢNH GỐC 100%, LIVE PHOTO, GIF & TỆP LỚN TỚI 500MB (STREAMING)
-        // =========================================================================
-        function fileToDataURL(file) {
-            return new Promise((resolve, reject) => {
-                const r = new FileReader();
-                r.onload = () => resolve(r.result);
-                r.onerror = reject;
-                r.readAsDataURL(file);
-            });
-        }
-
-        function compressImage(file, maxW = 1440, quality = 0.85) {
-            return new Promise(async (resolve) => {
-                const url = await fileToDataURL(file);
-                const img = new Image();
-                img.onload = () => {
-                    let w = img.width, h = img.height;
-                    if (w > maxW) { h = Math.round((h * maxW) / w); w = maxW; }
-                    const c = document.createElement('canvas');
-                    c.width = w; c.height = h;
-                    c.getContext('2d').drawImage(img, 0, 0, w, h);
-                    resolve(c.toDataURL('image/jpeg', quality));
-                };
-                img.onerror = () => resolve(url);
-                img.src = url;
-            });
-        }
-
-        // Công tắc Ảnh gốc 100%
-        $('original-quality-toggle').onchange = (e) => {
-            $('hd-dot-indicator').classList.toggle('hidden', !e.target.checked);
-        };
-
-        $('toggle-media-btn').onclick = (e) => {
-            e.stopPropagation();
-            $('gif-popover').classList.add('hidden');
-            $('emoji-popover').classList.add('hidden');
-            $('media-options-popover').classList.toggle('hidden');
-        };
-
-        // Gửi Ảnh (Ảnh gốc 100% qua Streaming Binary hoặc Ảnh nén nhanh)
-        $('image-upload-input').onchange = async (e) => {
-            $('media-options-popover').classList.add('hidden');
-            const files = Array.from(e.target.files || []);
-            e.target.value = '';
-            const sendOriginal = $('original-quality-toggle').checked;
-
-            for (const file of files) {
-                if (sendOriginal) {
-                    // Gửi tệp ảnh gốc nguyên bản qua luồng nhị phân (hỗ trợ tới 500MB, giữ nguyên EXIF/RAW/HEIC)
-                    await sendLargeFileStream(file, 'original_image');
-                } else {
-                    const dataUrl = await compressImage(file);
-                    await dispatchChatMessage({
-                        type: 'image',
-                        mediaUrl: dataUrl,
-                        fileName: file.name,
-                        fileSize: file.size,
-                        isOriginal: false
-                    });
-                }
-            }
-        };
-
-        // Tạo & Gửi Live Photo (Ghép 1 Ảnh + 1 Video ngắn hoặc Video Motion)
-        $('livephoto-upload-input').onchange = async (e) => {
-            $('media-options-popover').classList.add('hidden');
-            const files = Array.from(e.target.files || []);
-            e.target.value = '';
-            if (files.length === 0) return;
-
-            const imgFile = files.find(f => f.type.startsWith('image/'));
-            const vidFile = files.find(f => f.type.startsWith('video/'));
-
-            if (imgFile && vidFile) {
-                if (imgFile.size + vidFile.size > 60 * 1024 * 1024) {
-                    showModal("Live Photo quá lớn", "Tổng dung lượng cặp ảnh và video Live Photo không nên vượt quá 60MB.");
-                    return;
-                }
-                const imgUrl = await fileToDataURL(imgFile);
-                const vidUrl = await fileToDataURL(vidFile);
-                await dispatchChatMessage({
-                    type: 'live_photo',
-                    mediaUrl: imgUrl,
-                    liveVideoUrl: vidUrl,
-                    fileName: imgFile.name,
-                    fileSize: imgFile.size + vidFile.size
-                });
-            } else if (vidFile) {
-                // Nếu chỉ chọn 1 video ngắn -> tự trích xuất khung hình đầu làm ảnh bìa Live Photo
-                const vidUrl = await fileToDataURL(vidFile);
-                const coverUrl = await extractVideoFrame(vidUrl);
-                await dispatchChatMessage({
-                    type: 'live_photo',
-                    mediaUrl: coverUrl,
-                    liveVideoUrl: vidUrl,
-                    fileName: vidFile.name.replace(/\.[^/.]+$/, '') + '_LIVE.jpg',
-                    fileSize: vidFile.size
-                });
-            } else if (imgFile) {
-                // Nếu chỉ chọn 1 ảnh -> gửi dạng ảnh gốc
-                await sendLargeFileStream(imgFile, 'original_image');
-            }
-        };
-
-        function extractVideoFrame(videoDataUrl) {
-            return new Promise((resolve) => {
-                const v = document.createElement('video');
-                v.src = videoDataUrl;
-                v.muted = true;
-                v.currentTime = 0.1;
-                v.onloadeddata = () => {
-                    const c = document.createElement('canvas');
-                    c.width = v.videoWidth || 720;
-                    c.height = v.videoHeight || 1280;
-                    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-                    resolve(c.toDataURL('image/jpeg', 0.9));
-                };
-                v.onerror = () => resolve('https://placehold.co/600x800/1e293b/ffffff?text=LIVE+PHOTO');
-            });
-        }
-
-        // Gửi Tệp lớn tới 500MB (Streaming Binary Chunking 64KB + Backpressure)
-        const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB
-        const CHUNK_SIZE = 64 * 1024; // 64KB mỗi gói
-
-        $('file-upload-input').onchange = async (e) => {
-            const files = Array.from(e.target.files || []);
-            e.target.value = '';
-            for (const file of files) {
-                if (file.type.startsWith('image/') && $('original-quality-toggle').checked) {
-                    await sendLargeFileStream(file, 'original_image');
-                } else {
-                    await sendLargeFileStream(file, 'file');
-                }
-            }
-        };
-
-        async function sendLargeFileStream(file, msgCategory = 'file') {
-            if (!state.conn || !state.conn.open || !state.isAuthenticated) {
-                showModal("Chưa kết nối đối phương", "Người thứ 2 cần đang trực tuyến (Online) để truyền tệp trực tiếp ngang hàng.");
-                return;
-            }
-            if (file.size > MAX_FILE_SIZE) {
-                showModal("Vượt quá 500MB", `Tệp "${file.name}" nặng ${formatBytes(file.size)}, vượt giới hạn tối đa 500MB.`);
-                return;
-            }
-
-            const transferId = `tr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-            const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
-            const localBlobUrl = URL.createObjectURL(file);
-
-            const msgObj = {
-                id: transferId,
-                type: msgCategory,
-                senderName: state.myName,
-                timestamp: Date.now(),
-                isMine: true,
-                fileName: file.name,
-                fileSize: file.size,
-                mimeType: file.type || 'application/octet-stream',
-                mediaUrl: msgCategory === 'original_image' ? localBlobUrl : null,
-                fileUrl: localBlobUrl,
-                isOriginal: true,
-                transferProgress: 0,
-                transferDone: false
-            };
-
-            state.messages.push(msgObj);
-            state.activeTransfers[transferId] = { cancelled: false };
-            renderMessages();
-            await requestWakeLock();
-
-            // 1. Gửi thông tin khởi tạo tệp cho đối phương
-            await sendEncrypted({
-                kind: 'FILE_META_START',
-                meta: {
-                    transferId,
-                    msgCategory,
-                    fileName: file.name,
-                    fileSize: file.size,
-                    mimeType: file.type || 'application/octet-stream',
-                    totalChunks,
-                    senderName: state.myName,
-                    timestamp: msgObj.timestamp
-                }
-            });
-
-            // 2. Đọc cuốn chiếu từng mảnh 64KB và đẩy qua DataChannel với kiểm soát luồng Backpressure
-            const dc = state.conn.dataChannel;
-            const idBytes = new TextEncoder().encode(transferId.padEnd(24, ' ')); // Header 24 bytes định danh gói
-
-            for (let index = 0; index < totalChunks; index++) {
-                if (state.activeTransfers[transferId]?.cancelled || !state.conn || !state.conn.open) {
-                    releaseWakeLock();
-                    return;
-                }
-
-                // Chờ nếu bộ đệm mạng WebRTC đang đầy (> 2MB) để chống tràn RAM & rớt mạng
-                while (dc && dc.bufferedAmount > 2 * 1024 * 1024) {
-                    await new Promise(r => setTimeout(r, 25));
-                }
-
-                const start = index * CHUNK_SIZE;
-                const end = Math.min(start + CHUNK_SIZE, file.size);
-                const sliceBuffer = await file.slice(start, end).arrayBuffer();
-
-                // Đóng gói: [24 bytes transferId] + [4 bytes chunkIndex] + [dữ liệu nhị phân]
-                const packet = new Uint8Array(28 + sliceBuffer.byteLength);
-                packet.set(idBytes, 0);
-                new DataView(packet.buffer).setUint32(24, index, true);
-                packet.set(new Uint8Array(sliceBuffer), 28);
-
-                state.conn.send(packet.buffer);
-
-                // Cập nhật thanh tiến trình mỗi 15 gói hoặc gói cuối
-                if (index % 15 === 0 || index === totalChunks - 1) {
-                    const pct = Math.min(100, Math.round(((index + 1) / totalChunks) * 100));
-                    updateTransferProgressUI(transferId, pct, index === totalChunks - 1);
-                    // Nhường luồng UI mượt mà
-                    await new Promise(r => setTimeout(r, 0));
-                }
-            }
-
-            delete state.activeTransfers[transferId];
-            updateVaultCounts();
-            releaseWakeLock();
-        }
-
-        function prepareIncomingFileTransfer(meta) {
-            state.activeTransfers[meta.transferId] = {
-                meta,
-                chunks: new Array(meta.totalChunks),
-                receivedCount: 0,
-                cancelled: false
-            };
-
-            state.messages.push({
-                id: meta.transferId,
-                type: meta.msgCategory,
-                senderName: meta.senderName,
-                timestamp: meta.timestamp,
-                isMine: false,
-                fileName: meta.fileName,
-                fileSize: meta.fileSize,
-                mimeType: meta.mimeType,
-                mediaUrl: null,
-                fileUrl: null,
-                isOriginal: true,
-                transferProgress: 0,
-                transferDone: false
-            });
-            renderMessages();
-            requestWakeLock();
-        }
-
-        function handleIncomingBinaryChunk(rawBuffer) {
-            const bytes = new Uint8Array(rawBuffer);
-            if (bytes.byteLength < 28) return;
-
-            const transferId = new TextDecoder().decode(bytes.slice(0, 24)).trim();
-            const chunkIndex = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(24, true);
-            const payload = bytes.slice(28);
-
-            const transfer = state.activeTransfers[transferId];
-            if (!transfer || transfer.cancelled) return;
-
-            transfer.chunks[chunkIndex] = payload;
-            transfer.receivedCount++;
-
-            const pct = Math.min(100, Math.round((transfer.receivedCount / transfer.meta.totalChunks) * 100));
-
-            if (transfer.receivedCount >= transfer.meta.totalChunks) {
-                // Ghép toàn bộ mảnh thành Blob hoàn chỉnh trên máy nhận
-                const completeBlob = new Blob(transfer.chunks, { type: transfer.meta.mimeType });
-                const blobUrl = URL.createObjectURL(completeBlob);
-
-                const msg = state.messages.find(m => m.id === transferId);
-                if (msg) {
-                    msg.fileUrl = blobUrl;
-                    if (msg.type === 'original_image') msg.mediaUrl = blobUrl;
-                    msg.transferProgress = 100;
-                    msg.transferDone = true;
-                }
-                delete state.activeTransfers[transferId];
-                renderMessages();
-                updateVaultCounts();
-                releaseWakeLock();
-            } else if (transfer.receivedCount % 15 === 0) {
-                updateTransferProgressUI(transferId, pct, false);
-            }
-        }
-
-        function updateTransferProgressUI(transferId, pct, done) {
-            const msg = state.messages.find(m => m.id === transferId);
-            if (msg) {
-                msg.transferProgress = pct;
-                msg.transferDone = done;
-            }
-            const bar = document.getElementById(`prog_bar_${transferId}`);
-            const label = document.getElementById(`prog_txt_${transferId}`);
-            if (bar) bar.style.width = `${pct}%`;
-            if (label) label.textContent = done ? 'Hoàn tất 100%' : `${pct}%`;
-            if (done) renderMessages();
-        }
-
-        async function cancelTransferById(transferId, notifyPartner = true) {
-            if (state.activeTransfers[transferId]) {
-                state.activeTransfers[transferId].cancelled = true;
-                delete state.activeTransfers[transferId];
-            }
-            const msg = state.messages.find(m => m.id === transferId);
-            if (msg) {
-                msg.transferCancelled = true;
-                renderMessages();
-            }
-            releaseWakeLock();
-            if (notifyPartner) {
-                await sendEncrypted({ kind: 'FILE_TRANSFER_CANCEL', transferId });
-            }
-        }
-
-        // Gửi GIF động
-        function renderGifGrid(filter = '') {
-            const q = filter.trim().toLowerCase();
-            const list = q ? BUILTIN_GIFS.filter(g => g.tags.includes(q)) : BUILTIN_GIFS;
-            $('gif-grid').innerHTML = list.map(g => `
-                <button type="button" data-url="${g.url}" class="gif-item aspect-square rounded-xl overflow-hidden bg-slate-800 hover:ring-2 hover:ring-pink-500 transition">
-                    <img src="${g.url}" loading="lazy" class="w-full h-full object-cover">
-                </button>
-            `).join('');
-            $('gif-grid').querySelectorAll('.gif-item').forEach(btn => {
-                btn.onclick = async () => {
-                    $('gif-popover').classList.add('hidden');
-                    await dispatchChatMessage({ type: 'gif', mediaUrl: btn.dataset.url, fileName: 'sticker.gif' });
-                };
-            });
-        }
-        $('toggle-gif-btn').onclick = (e) => {
-            e.stopPropagation();
-            $('media-options-popover').classList.add('hidden');
-            $('emoji-popover').classList.add('hidden');
-            $('gif-popover').classList.toggle('hidden');
-            renderGifGrid($('gif-search-input').value);
-        };
-        $('gif-search-input').oninput = (e) => renderGifGrid(e.target.value);
-        $('upload-gif-input').onchange = async (e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            $('gif-popover').classList.add('hidden');
-            if (!file) return;
-            const url = await fileToDataURL(file);
-            await dispatchChatMessage({ type: 'gif', mediaUrl: url, fileName: file.name });
-        };
-
-        // Emoji
-        $('emoji-list').innerHTML = EMOJIS.map(em => `<button type="button" class="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg">${em}</button>`).join('');
-        $('emoji-list').querySelectorAll('button').forEach(b => {
-            b.onclick = () => {
-                $('msg-textarea').value += b.textContent;
-                $('send-msg-btn').disabled = false;
-                $('emoji-popover').classList.add('hidden');
-                $('msg-textarea').focus();
-            };
-        });
-        $('toggle-emoji-btn').onclick = (e) => {
-            e.stopPropagation();
-            $('media-options-popover').classList.add('hidden');
-            $('gif-popover').classList.add('hidden');
-            $('emoji-popover').classList.toggle('hidden');
-        };
-
-        document.addEventListener('click', (e) => {
-            if (!$('media-options-popover').contains(e.target) && !$('toggle-media-btn').contains(e.target)) $('media-options-popover').classList.add('hidden');
-            if (!$('gif-popover').contains(e.target) && e.target !== $('toggle-gif-btn')) $('gif-popover').classList.add('hidden');
-            if (!$('emoji-popover').contains(e.target) && !$('toggle-emoji-btn').contains(e.target)) $('emoji-popover').classList.add('hidden');
-        });
-
-        // =========================================================================
-        // 9. NHẬN DIỆN LINK TIKTOK / FACEBOOK / YOUTUBE SHORTS & RENDER TIN NHẮN
-        // =========================================================================
-        function parseSocialVideoEmbed(text) {
-            if (!text) return null;
-            const urlMatch = text.match(/(https?:\/\/[^\s]+)/i);
-            if (!urlMatch) return null;
-            const url = urlMatch[0];
-
-            // TikTok video ID
-            const ttMatch = url.match(/tiktok\.com\/.*\/video\/(\d+)/i);
-            if (ttMatch) {
-                return { platform: 'TikTok', embedUrl: `https://www.tiktok.com/embed/v2/${ttMatch[1]}`, originalUrl: url };
-            }
-            if (/vt\.tiktok\.com|vm\.tiktok\.com|tiktok\.com/i.test(url)) {
-                return { platform: 'TikTok', embedUrl: null, originalUrl: url };
-            }
-
-            // YouTube / Shorts
-            const ytMatch = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i);
-            if (ytMatch) {
-                return { platform: 'YouTube', embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}?playsinline=1`, originalUrl: url };
-            }
-
-            // Facebook Video / Reels
-            if (/facebook\.com\/.*(?:videos|reel|watch)|fb\.watch/i.test(url)) {
-                return { platform: 'Facebook', embedUrl: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=false`, originalUrl: url };
-            }
-            return null;
-        }
-
-        async function dispatchChatMessage(payload) {
-            const msg = {
-                id: `m_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-                senderName: state.myName,
-                timestamp: Date.now(),
-                isMine: true,
-                seen: false,
-                replyTo: state.replyTo ? { ...state.replyTo } : null,
-                ...payload
-            };
-            cancelReply();
-            state.messages.push(msg);
-            renderMessages();
-            updateVaultCounts();
-
-            // Nếu tin nhắn có link video -> tự động thêm vào tab Lướt Video chung
-            if (msg.type === 'text') {
-                const social = parseSocialVideoEmbed(msg.text);
-                if (social) {
-                    addVideoToSharedFeed(social.originalUrl, false);
-                }
-            }
-
-            await sendEncrypted({ kind: 'CHAT_MSG', data: msg });
-        }
-
-        function renderMessages() {
-            const list = $('messages-list');
-            if (state.messages.length === 0) {
-                list.innerHTML = `
-                    <div class="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
-                        <div class="w-16 h-16 rounded-3xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center mb-3">
-                            <i class="fa-solid fa-shield-halved text-2xl"></i>
-                        </div>
-                        <p class="text-sm font-bold text-slate-300">Kênh trò chuyện mã hóa đầu cuối AES-256</p>
-                        <p class="text-xs mt-1 max-w-xs leading-relaxed">Chỉ 2 người có đúng Mã Phòng và Mật Khẩu mới có thể kết nối, gửi ảnh gốc, Live Photo, tệp 500MB và gọi video cho nhau.</p>
-                    </div>
-                `;
-                return;
-            }
-
-            list.innerHTML = state.messages.map(msg => {
-                const isMine = msg.isMine;
-
-                const replyHTML = msg.replyTo ? `
-                    <div class="mb-1.5 px-2.5 py-1 rounded-xl text-xs border-l-3 ${isMine ? 'bg-indigo-700/80 border-indigo-200 text-indigo-100' : 'bg-slate-100 dark:bg-slate-800 border-indigo-500 text-slate-500 dark:text-slate-300'}">
-                        <p class="font-bold text-[10px]">${escapeHTML(msg.replyTo.senderName)}</p>
-                        <p class="truncate max-w-[210px]">${escapeHTML(msg.replyTo.preview)}</p>
-                    </div>
-                ` : '';
-
-                let contentHTML = '';
-
-                if (msg.type === 'live_photo') {
-                    contentHTML = `
-                        <div class="relative rounded-2xl overflow-hidden my-0.5 max-w-[260px] sm:max-w-[300px]">
-                            <img src="${msg.mediaUrl}" data-id="${msg.id}" class="open-lightbox-btn w-full h-auto object-cover cursor-pointer">
-                            <span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-black/65 backdrop-blur-xs text-amber-400 text-[10px] font-extrabold flex items-center gap-1 pointer-events-none">
-                                <i class="fa-solid fa-bullseye"></i> LIVE
-                            </span>
-                        </div>
-                    `;
-                }
-                else if (msg.type === 'original_image' || msg.type === 'image' || msg.type === 'gif') {
-                    const ready = msg.type !== 'original_image' || msg.transferDone || msg.isMine;
-                    if (!ready) {
-                        contentHTML = renderTransferProgressCard(msg);
-                    } else {
-                        contentHTML = `
-                            <div class="relative rounded-2xl overflow-hidden my-0.5 max-w-[260px] sm:max-w-[300px]">
-                                <img src="${msg.mediaUrl}" data-id="${msg.id}" class="open-lightbox-btn w-full h-auto object-cover cursor-zoom-in">
-                                ${msg.isOriginal ? `<span class="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-emerald-600/90 text-white text-[9px] font-extrabold">GỐC • ${formatBytes(msg.fileSize)}</span>` : ''}
-                                ${msg.type === 'gif' ? '<span class="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-pink-600/90 text-white text-[9px] font-extrabold">GIF</span>' : ''}
-                            </div>
-                        `;
-                    }
-                }
-                else if (msg.type === 'file') {
-                    if (!msg.transferDone) {
-                        contentHTML = renderTransferProgressCard(msg);
-                    } else {
-                        contentHTML = `
-                            <div class="flex items-center gap-3 p-2.5 rounded-xl ${isMine ? 'bg-indigo-700/70' : 'bg-slate-100 dark:bg-slate-800'} min-w-[220px]">
-                                <div class="w-10 h-10 rounded-xl ${isMine ? 'bg-white/20 text-white' : 'bg-indigo-500/15 text-indigo-500'} flex items-center justify-center text-lg shrink-0">
-                                    <i class="fa-solid fa-file-zipper"></i>
-                                </div>
-                                <div class="flex-1 min-w-0">
-                                    <p class="text-xs font-bold truncate">${escapeHTML(msg.fileName)}</p>
-                                    <p class="text-[10px] opacity-75">${formatBytes(msg.fileSize)}</p>
-                                </div>
-                                <a href="${msg.fileUrl}" download="${escapeHTML(msg.fileName)}" class="w-8 h-8 rounded-lg ${isMine ? 'bg-white text-indigo-600' : 'bg-indigo-600 text-white'} flex items-center justify-center shrink-0 shadow-xs">
-                                    <i class="fa-solid fa-download text-xs"></i>
-                                </a>
-                            </div>
-                        `;
-                    }
-                }
-                else {
-                    const social = parseSocialVideoEmbed(msg.text);
-                    const embedHTML = social ? (
-                        social.embedUrl
-                        ? `<div class="mt-2 rounded-xl overflow-hidden bg-black aspect-[9/16] max-h-80 w-60 sm:w-64 border border-white/10">
-                               <iframe src="${social.embedUrl}" class="w-full h-full" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
-                           </div>`
-                        : `<a href="${escapeHTML(social.originalUrl)}" target="_blank" rel="noopener" class="mt-2 flex items-center gap-2.5 p-2.5 rounded-xl bg-black/40 border border-white/15 text-xs font-bold">
-                               <i class="fa-brands fa-tiktok text-pink-500 text-base"></i>
-                               <span>Mở video ${social.platform}</span>
-                           </a>`
-                    ) : '';
-
-                    contentHTML = `
-                        <div class="text-sm leading-relaxed whitespace-pre-wrap break-words">${escapeHTML(msg.text)}</div>
-                        ${embedHTML}
-                    `;
-                }
-
-                return `
-                    <div id="${msg.id}" class="group flex items-end gap-2 msg-anim ${isMine ? 'justify-end' : 'justify-start'}">
-                        <div class="flex flex-col ${isMine ? 'items-end' : 'items-start'} max-w-[82%] sm:max-w-[70%]">
-                            <div class="px-3.5 py-2.5 rounded-2xl shadow-2xs ${
-                                isMine
-                                ? 'bg-indigo-600 text-white rounded-br-xs'
-                                : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200/70 dark:border-slate-700/80 rounded-bl-xs'
-                            }">
-                                ${replyHTML}
-                                ${contentHTML}
-                                <div class="flex items-center justify-end gap-1 mt-1 text-[10px] ${isMine ? 'text-indigo-200' : 'text-slate-400'}">
-                                    <span>${formatTime(msg.timestamp)}</span>
-                                    ${isMine ? (msg.seen ? '<i class="fa-solid fa-check-double text-emerald-300" title="Đã xem"></i>' : '<i class="fa-solid fa-check"></i>') : ''}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 self-center ${isMine ? 'order-first mr-1' : 'ml-1'}">
-                            <button type="button" data-reply="${msg.id}" class="w-7 h-7 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-indigo-500 flex items-center justify-center text-xs">
-                                <i class="fa-solid fa-reply"></i>
-                            </button>
-                            <button type="button" data-pin="${msg.id}" class="w-7 h-7 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-amber-500 flex items-center justify-center text-xs">
-                                <i class="fa-solid fa-thumbtack"></i>
-                            </button>
-                        </div>
-                    </div>
-                `;
-            }).join('');
-
-            // Bind events
-            list.querySelectorAll('.open-lightbox-btn').forEach(el => {
-                el.onclick = () => {
-                    const m = state.messages.find(x => x.id === el.dataset.id);
-                    if (m) openLightbox(m);
-                };
-            });
-            list.querySelectorAll('[data-reply]').forEach(btn => {
-                btn.onclick = () => {
-                    const m = state.messages.find(x => x.id === btn.dataset.reply);
-                    if (m) setReply(m);
-                };
-            });
-            list.querySelectorAll('[data-pin]').forEach(btn => {
-                btn.onclick = () => {
-                    const m = state.messages.find(x => x.id === btn.dataset.pin);
-                    if (m) pinMessage(m);
-                };
-            });
-            list.querySelectorAll('[data-cancel-tr]').forEach(btn => {
-                btn.onclick = () => cancelTransferById(btn.dataset.cancelTr, true);
-            });
-
-            list.scrollTop = list.scrollHeight;
-        }
-
-        function renderTransferProgressCard(msg) {
-            if (msg.transferCancelled) {
-                return `<div class="text-xs italic opacity-75 py-1"><i class="fa-solid fa-ban mr-1"></i> Đã hủy truyền tệp "${escapeHTML(msg.fileName)}"</div>`;
-            }
-            const pct = msg.transferProgress || 0;
-            return `
-                <div class="min-w-[220px] sm:min-w-[260px] py-1">
-                    <div class="flex items-center justify-between gap-2 mb-1.5">
-                        <p class="text-xs font-bold truncate">${escapeHTML(msg.fileName)}</p>
-                        <button type="button" data-cancel-tr="${msg.id}" class="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 hover:bg-rose-500/40 font-bold shrink-0">Hủy</button>
-                    </div>
-                    <div class="w-full h-2 bg-black/25 rounded-full overflow-hidden mb-1">
-                        <div id="prog_bar_${msg.id}" class="h-full bg-emerald-400 transition-all duration-150" style="width:${pct}%"></div>
-                    </div>
-                    <div class="flex justify-between text-[10px] opacity-80">
-                        <span>${formatBytes(msg.fileSize)}</span>
-                        <span id="prog_txt_${msg.id}">${pct}%</span>
-                    </div>
-                </div>
-            `;
-        }
-
-        // Lightbox Xem Ảnh Gốc & Phát Live Photo
-        function openLightbox(msg) {
-            $('lightbox-img').src = msg.mediaUrl;
-            $('lightbox-sender').textContent = msg.senderName;
-            $('lightbox-meta').textContent = msg.isOriginal ? `• Ảnh gốc (${formatBytes(msg.fileSize)})` : '';
-            $('lightbox-download').href = msg.fileUrl || msg.mediaUrl;
-            $('lightbox-download').download = msg.fileName || 'image.jpg';
-
-            const isLive = msg.type === 'live_photo' && msg.liveVideoUrl;
-            $('lightbox-badge').classList.toggle('hidden', !isLive);
-            $('lightbox-live-hint').classList.toggle('hidden', !isLive);
-            $('lightbox-live-video').classList.add('hidden');
-            $('lightbox-img').classList.remove('hidden');
-
-            if (isLive) {
-                const vid = $('lightbox-live-video');
-                vid.src = msg.liveVideoUrl;
-                const playLive = () => {
-                    $('lightbox-img').classList.add('hidden');
-                    vid.classList.remove('hidden');
-                    vid.currentTime = 0;
-                    vid.play().catch(() => {});
-                };
-                const stopLive = () => {
-                    vid.pause();
-                    vid.classList.add('hidden');
-                    $('lightbox-img').classList.remove('hidden');
-                };
-                $('lightbox-stage').onmousedown = playLive;
-                $('lightbox-stage').onmouseup = stopLive;
-                $('lightbox-stage').ontouchstart = (e) => { e.preventDefault(); playLive(); };
-                $('lightbox-stage').ontouchend = stopLive;
-            } else {
-                $('lightbox-stage').onmousedown = null;
-                $('lightbox-stage').onmouseup = null;
-                $('lightbox-stage').ontouchstart = null;
-                $('lightbox-stage').ontouchend = null;
-            }
-
-            $('lightbox-modal').classList.remove('hidden');
-            $('lightbox-modal').classList.add('flex');
-        }
-
-        $('lightbox-close').onclick = () => {
-            $('lightbox-live-video').pause();
-            $('lightbox-modal').classList.add('hidden');
-            $('lightbox-modal').classList.remove('flex');
-        };
-
-        // Reply & Ghim
-        function setReply(msg) {
-            const preview = msg.text || (msg.type === 'live_photo' ? '[Live Photo]' : msg.fileName || '[Đa phương tiện]');
-            state.replyTo = { id: msg.id, senderName: msg.senderName, preview };
-            $('reply-target-name').textContent = msg.senderName;
-            $('reply-target-text').textContent = preview;
-            $('reply-bar').classList.remove('hidden');
-            $('msg-textarea').focus();
-        }
-        function cancelReply() {
-            state.replyTo = null;
-            $('reply-bar').classList.add('hidden');
-        }
-        $('cancel-reply-btn').onclick = cancelReply;
-
-        async function pinMessage(msg) {
-            const preview = msg.text || msg.fileName || '[Media]';
-            state.pinnedMsg = { id: msg.id, preview: `${msg.senderName}: ${preview}` };
-            updatePinnedBar();
-            await sendEncrypted({ kind: 'PIN_UPDATE', pinnedMsg: state.pinnedMsg });
-        }
-        function updatePinnedBar() {
-            if (state.pinnedMsg) {
-                $('pinned-preview-text').textContent = state.pinnedMsg.preview;
-                $('pinned-bar').classList.remove('hidden');
-            } else {
-                $('pinned-bar').classList.add('hidden');
-            }
-        }
-        $('unpin-msg-btn').onclick = async () => {
-            state.pinnedMsg = null;
-            updatePinnedBar();
-            await sendEncrypted({ kind: 'PIN_UPDATE', pinnedMsg: null });
-        };
-        $('pinned-jump-btn').onclick = () => {
-            if (!state.pinnedMsg) return;
-            document.getElementById(state.pinnedMsg.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        };
-
-        // Kéo thả & Dán ảnh Ctrl+V
-        $('msg-textarea').addEventListener('paste', async (e) => {
-            const items = e.clipboardData?.items || [];
-            for (const item of items) {
-                if (item.kind === 'file') {
-                    const f = item.getAsFile();
-                    if (f) {
-                        e.preventDefault();
-                        await sendLargeFileStream(f, f.type.startsWith('image/') ? 'original_image' : 'file');
-                    }
-                }
-            }
-        });
-
-        let dragCnt = 0;
-        $('view-chat').addEventListener('dragenter', (e) => { e.preventDefault(); dragCnt++; $('dropzone-overlay').classList.remove('hidden'); });
-        $('view-chat').addEventListener('dragleave', (e) => { e.preventDefault(); if (--dragCnt <= 0) { dragCnt = 0; $('dropzone-overlay').classList.add('hidden'); } });
-        $('view-chat').addEventListener('dragover', (e) => e.preventDefault());
-        $('view-chat').addEventListener('drop', async (e) => {
-            e.preventDefault();
-            dragCnt = 0;
-            $('dropzone-overlay').classList.add('hidden');
-            for (const f of Array.from(e.dataTransfer?.files || [])) {
-                await sendLargeFileStream(f, f.type.startsWith('image/') ? 'original_image' : 'file');
-            }
-        });
-
-        // Form nhập văn bản
-        $('msg-textarea').oninput = () => {
-            const el = $('msg-textarea');
-            el.style.height = 'auto';
-            el.style.height = Math.min(el.scrollHeight, 110) + 'px';
-            $('send-msg-btn').disabled = el.value.trim().length === 0;
-            sendEncrypted({ kind: 'TYPING' });
-        };
-        $('msg-textarea').onkeydown = (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                if (!$('send-msg-btn').disabled) $('chat-form').dispatchEvent(new Event('submit'));
-            }
-        };
-        $('chat-form').onsubmit = async (e) => {
-            e.preventDefault();
-            const text = $('msg-textarea').value.trim();
-            if (!text) return;
-            $('msg-textarea').value = '';
-            $('msg-textarea').style.height = 'auto';
-            $('send-msg-btn').disabled = true;
-            await dispatchChatMessage({ type: 'text', text });
-        };
-
-        // =========================================================================
-        // 10. ĐIỀU HƯỚNG 3 TAB & LƯỚT VIDEO TIKTOK CHUNG + KHO LƯU TRỮ
-        // =========================================================================
-        function switchMainTab(tab) {
-            state.activeMainTab = tab;
-            $('view-chat').classList.toggle('hidden', tab !== 'chat');
-            $('view-tiktok').classList.toggle('hidden', tab !== 'tiktok');
-            $('view-vault').classList.toggle('hidden', tab !== 'vault');
-
-            if (tab === 'chat') $('chat-unread-dot').classList.add('hidden');
-            if (tab === 'vault') renderVaultContent();
-
-            ['chat', 'tiktok', 'vault'].forEach(t => {
-                const btn = $(`tab-btn-${t}`);
-                btn.className = t === tab
-                    ? 'main-tab-btn py-2 rounded-xl bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition'
-                    : 'main-tab-btn py-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition';
-            });
-        }
-        $('tab-btn-chat').onclick = () => switchMainTab('chat');
-        $('tab-btn-tiktok').onclick = () => switchMainTab('tiktok');
-        $('tab-btn-vault').onclick = () => switchMainTab('vault');
-
-        // Thêm & Lướt Video dọc kiểu TikTok
-        async function addVideoToSharedFeed(rawUrl, broadcast = true) {
-            const parsed = parseSocialVideoEmbed(rawUrl);
-            if (!parsed) {
-                if (broadcast) showModal("Link chưa hợp lệ", "Vui lòng dán đường link video từ TikTok, Facebook Reels hoặc YouTube Shorts.");
-                return;
-            }
-            const videoItem = {
-                id: `vid_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
-                platform: parsed.platform,
-                embedUrl: parsed.embedUrl,
-                originalUrl: parsed.originalUrl,
-                addedBy: state.myName
-            };
-            state.tiktokFeed.unshift(videoItem);
-            renderTikTokFeed();
-            if (broadcast) {
-                await sendEncrypted({ kind: 'TIKTOK_ADD', video: videoItem });
-            }
-        }
-
-        $('add-tiktok-video-btn').onclick = () => {
-            const val = $('tiktok-url-input').value.trim();
-            if (!val) return;
-            $('tiktok-url-input').value = '';
-            addVideoToSharedFeed(val, true);
-        };
-
-        function renderTikTokFeed() {
-            $('tiktok-count-badge').textContent = state.tiktokFeed.length;
-            const container = $('tiktok-feed-container');
-
-            if (state.tiktokFeed.length === 0) {
-                container.innerHTML = `
-                    <div class="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
-                        <div class="w-16 h-16 rounded-3xl bg-pink-500/15 text-pink-500 flex items-center justify-center mb-3">
-                            <i class="fa-brands fa-tiktok text-3xl"></i>
-                        </div>
-                        <p class="text-sm font-bold text-white">Kênh Lướt Video Chung 2 Người</p>
-                        <p class="text-xs mt-1.5 max-w-xs leading-relaxed">Dán link video TikTok, Facebook Reels hoặc YouTube Shorts vào ô phía trên để cả 2 người cùng vuốt xem và chia sẻ ngay trong app.</p>
-                    </div>
-                `;
-                return;
-            }
-
-            container.innerHTML = state.tiktokFeed.map(v => `
-                <div class="tiktok-snap-item w-full h-full flex items-center justify-center relative bg-black p-2 sm:p-4">
-                    <div class="w-full max-w-sm h-full rounded-3xl overflow-hidden bg-slate-900 border border-white/15 relative flex items-center justify-center">
-                        ${v.embedUrl
-                            ? `<iframe src="${v.embedUrl}" class="w-full h-full" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`
-                            : `<div class="text-center p-6 text-white">
-                                   <i class="fa-brands fa-tiktok text-5xl text-pink-500 mb-4"></i>
-                                   <p class="text-sm font-bold mb-2">Link rút gọn TikTok</p>
-                                   <a href="${escapeHTML(v.originalUrl)}" target="_blank" rel="noopener" class="inline-block px-4 py-2.5 rounded-xl bg-pink-600 text-xs font-bold">Mở trực tiếp trên TikTok</a>
-                               </div>`
-                        }
-                        <div class="absolute bottom-4 left-4 right-16 pointer-events-none">
-                            <span class="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-xs text-white text-[11px] font-bold">
-                                <i class="fa-solid fa-user-plus text-pink-400 mr-1"></i> Thêm bởi ${escapeHTML(v.addedBy)}
-                            </span>
-                        </div>
-                        <button type="button" data-share-vid="${escapeHTML(v.originalUrl)}" title="Gửi vào khung chat"
-                            class="share-vid-btn absolute bottom-4 right-4 w-11 h-11 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shadow-lg transition">
-                            <i class="fa-solid fa-share"></i>
-                        </button>
-                    </div>
-                </div>
-            `).join('');
-
-            container.querySelectorAll('.share-vid-btn').forEach(btn => {
-                btn.onclick = async () => {
-                    switchMainTab('chat');
-                    await dispatchChatMessage({ type: 'text', text: btn.dataset.shareVid });
-                };
-            });
-        }
-
-        // Kho Lưu Trữ (Vault)
-        function updateVaultCounts() {
-            const media = state.messages.filter(m => ['original_image', 'image', 'live_photo', 'gif'].includes(m.type) && m.mediaUrl);
-            const files = state.messages.filter(m => m.type === 'file' && m.transferDone);
-            $('vault-count-badge').textContent = media.length + files.length;
-            $('vault-media-num').textContent = media.length;
-            $('vault-files-num').textContent = files.length;
-            if (state.activeMainTab === 'vault') renderVaultContent();
-        }
-
-        $('vault-subtab-media').onclick = () => {
-            state.vaultSubtab = 'media';
-            $('vault-subtab-media').className = 'px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold transition';
-            $('vault-subtab-files').className = 'px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold transition';
-            renderVaultContent();
-        };
-        $('vault-subtab-files').onclick = () => {
-            state.vaultSubtab = 'files';
-            $('vault-subtab-files').className = 'px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold transition';
-            $('vault-subtab-media').className = 'px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold transition';
-            renderVaultContent();
-        };
-
-        function renderVaultContent() {
-            const box = $('vault-grid-content');
-            if (state.vaultSubtab === 'media') {
-                const media = state.messages.filter(m => ['original_image', 'image', 'live_photo', 'gif'].includes(m.type) && m.mediaUrl);
-                if (media.length === 0) {
-                    box.innerHTML = '<p class="text-center text-xs text-slate-400 py-12">Chưa có ảnh gốc hoặc Live Photo nào trong phiên này.</p>';
-                    return;
-                }
-                box.innerHTML = `<div class="grid grid-cols-3 sm:grid-cols-4 gap-2">` + media.map(m => `
-                    <div data-id="${m.id}" class="vault-media-card aspect-square rounded-2xl overflow-hidden bg-slate-800 relative cursor-pointer group">
-                        <img src="${m.mediaUrl}" class="w-full h-full object-cover group-hover:scale-105 transition">
-                        ${m.type === 'live_photo' ? '<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-amber-400 text-[9px] font-extrabold">LIVE</span>' : ''}
-                        ${m.isOriginal ? '<span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-emerald-600/90 text-white text-[9px] font-bold">GỐC</span>' : ''}
-                    </div>
-                `).join('') + `</div>`;
-                box.querySelectorAll('.vault-media-card').forEach(c => {
-                    c.onclick = () => {
-                        const m = state.messages.find(x => x.id === c.dataset.id);
-                        if (m) openLightbox(m);
-                    };
-                });
-            } else {
-                const files = state.messages.filter(m => m.type === 'file' && m.transferDone);
-                if (files.length === 0) {
-                    box.innerHTML = '<p class="text-center text-xs text-slate-400 py-12">Chưa có tệp đính kèm nào hoàn tất.</p>';
-                    return;
-                }
-                box.innerHTML = `<div class="space-y-2">` + files.map(f => `
-                    <div class="flex items-center gap-3 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                        <div class="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center shrink-0">
-                            <i class="fa-solid fa-file-lines"></i>
-                        </div>
-                        <div class="flex-1 min-w-0">
-                            <p class="text-xs font-bold truncate">${escapeHTML(f.fileName)}</p>
-                            <p class="text-[10px] text-slate-400">${formatBytes(f.fileSize)} • ${escapeHTML(f.senderName)}</p>
-                        </div>
-                        <a href="${f.fileUrl}" download="${escapeHTML(f.fileName)}" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Tải về</a>
-                    </div>
-                `).join('') + `</div>`;
-            }
-        }
-
-        // =========================================================================
-        // 11. GỌI VIDEO & THOẠI 1-1 HD (WEBRTC + PIP CHUYỂN GÓC + CHUÔNG TONE.JS)
-        // =========================================================================
-        function startRingtone() {
-            try {
-                if (typeof Tone === 'undefined') return;
-                Tone.start();
-                const synth = new Tone.PolySynth(Tone.Synth).toDestination();
-                let i = 0;
-                state.ringtoneTimer = setInterval(() => {
-                    synth.triggerAttackRelease(i++ % 2 === 0 ? ['E5', 'G#5', 'B5'] : ['F#5', 'A5', 'C#6'], '8n');
-                }, 850);
-            } catch (e) {}
-        }
-        function stopRingtone() {
-            if (state.ringtoneTimer) { clearInterval(state.ringtoneTimer); state.ringtoneTimer = null; }
-        }
-
-        async function startCall(type = 'video') {
-            if (!state.isAuthenticated || !state.conn?.open) {
-                showModal("Đối phương chưa trực tuyến", "Hãy đợi người thứ 2 vào phòng và hiện chấm xanh Online trước khi gọi.");
-                return;
-            }
-            state.callType = type;
-            state.camEnabled = (type === 'video');
-            state.micEnabled = true;
-
-            try {
-                state.localStream = await navigator.mediaDevices.getUserMedia({
-                    audio: true,
-                    video: type === 'video' ? { facingMode: state.facingMode, width: { ideal: 1280 }, height: { ideal: 720 } } : false
-                });
-            } catch (err) {
-                showModal("Không truy cập được Camera/Mic", "Vui lòng cấp quyền Camera và Micro cho trình duyệt để thực hiện cuộc gọi.");
-                return;
-            }
-
-            await sendEncrypted({ kind: 'CALL_NOTIFY', callType: type });
-            openCallScreen(true);
-
-            const call = state.peer.call(state.conn.peer, state.localStream, { metadata: { callType: type } });
-            bindMediaCallEvents(call);
-        }
-
-        function handleIncomingMediaCall(incomingCall) {
-            state.mediaCall = incomingCall;
-            const cType = incomingCall.metadata?.callType || state.incomingCallType || 'video';
-            state.callType = cType;
-
-            $('incoming-caller-name').textContent = state.partnerName;
-            $('incoming-caller-avatar').textContent = state.partnerName.substring(0, 2).toUpperCase();
-            $('incoming-call-badge').innerHTML = cType === 'video'
-                ? '<i class="fa-solid fa-video"></i> Cuộc gọi Video HD'
-                : '<i class="fa-solid fa-phone"></i> Cuộc gọi Thoại';
-            $('incoming-call-modal').classList.remove('hidden');
-            $('incoming-call-modal').classList.add('flex');
-            startRingtone();
-        }
-
-        $('accept-call-btn').onclick = async () => {
-            stopRingtone();
-            $('incoming-call-modal').classList.add('hidden');
-            $('incoming-call-modal').classList.remove('flex');
-            if (!state.mediaCall) return;
-
-            state.camEnabled = (state.callType === 'video');
-            state.micEnabled = true;
-
-            try {
-                state.localStream = await navigator.mediaDevices.getUserMedia({
-                    audio: true,
-                    video: state.callType === 'video' ? { facingMode: state.facingMode } : false
-                });
-            } catch (e) {
-                showModal("Lỗi Camera/Micro", "Không thể mở thiết bị ghi hình trên máy của bạn.");
-                state.mediaCall.close();
-                return;
-            }
-
-            openCallScreen(false);
-            state.mediaCall.answer(state.localStream);
-            bindMediaCallEvents(state.mediaCall);
-        };
-
-        $('decline-call-btn').onclick = () => {
-            stopRingtone();
-            $('incoming-call-modal').classList.add('hidden');
-            $('incoming-call-modal').classList.remove('flex');
-            if (state.mediaCall) { state.mediaCall.close(); state.mediaCall = null; }
-        };
-
-        function bindMediaCallEvents(call) {
-            state.mediaCall = call;
-            call.on('stream', (remoteStream) => {
-                $('remote-video').srcObject = remoteStream;
-                $('remote-video').classList.remove('hidden');
-                $('remote-call-placeholder').classList.add('hidden');
-                $('remote-call-status').textContent = 'Đã kết nối HD';
-            });
-            call.on('close', () => endCall(false));
-            call.on('error', () => endCall(false));
-        }
-
-        function openCallScreen(isOutgoing) {
-            state.inCall = true;
-            requestWakeLock();
-            $('call-overlay').classList.remove('hidden');
-            $('call-overlay').classList.add('flex');
-            $('active-call-banner').classList.remove('hidden');
-
-            $('remote-call-name').textContent = state.partnerName;
-            $('remote-call-avatar').textContent = state.partnerName.substring(0, 2).toUpperCase();
-            $('remote-call-status').textContent = isOutgoing ? 'Đang đổ chuông...' : 'Đang kết nối...';
-            $('remote-video').classList.add('hidden');
-            $('remote-call-placeholder').classList.remove('hidden');
-
-            $('local-video').srcObject = state.localStream;
-            $('local-video').classList.toggle('hidden', !state.camEnabled);
-            $('local-pip-placeholder').classList.toggle('hidden', state.camEnabled);
-            updateCallButtons();
-
-            if (state.callTimer) clearInterval(state.callTimer);
-            state.callStartTime = Date.now();
-            state.callTimer = setInterval(() => {
-                const s = Math.floor((Date.now() - state.callStartTime) / 1000);
-                const fmt = `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
-                $('call-timer').textContent = fmt;
-                $('mini-call-timer').textContent = fmt;
-            }, 1000);
-        }
-
-        function updateCallButtons() {
-            $('toggle-mic-btn').className = `w-12 h-12 sm:w-14 sm:h-14 rounded-full ${state.micEnabled ? 'bg-white/15 text-white' : 'bg-rose-600 text-white'} backdrop-blur-md flex items-center justify-center text-lg transition`;
-            $('toggle-mic-btn').innerHTML = state.micEnabled ? '<i class="fa-solid fa-microphone"></i>' : '<i class="fa-solid fa-microphone-slash"></i>';
-
-            $('toggle-cam-btn').className = `w-12 h-12 sm:w-14 sm:h-14 rounded-full ${state.camEnabled ? 'bg-white/15 text-white' : 'bg-rose-600 text-white'} backdrop-blur-md flex items-center justify-center text-lg transition`;
-            $('toggle-cam-btn').innerHTML = state.camEnabled ? '<i class="fa-solid fa-video"></i>' : '<i class="fa-solid fa-video-slash"></i>';
-        }
-
-        $('start-video-call-btn').onclick = () => startCall('video');
-        $('start-audio-call-btn').onclick = () => startCall('audio');
-
-        $('toggle-mic-btn').onclick = () => {
-            state.micEnabled = !state.micEnabled;
-            state.localStream?.getAudioTracks().forEach(t => t.enabled = state.micEnabled);
-            updateCallButtons();
-        };
-
-        $('toggle-cam-btn').onclick = () => {
-            state.camEnabled = !state.camEnabled;
-            state.localStream?.getVideoTracks().forEach(t => t.enabled = state.camEnabled);
-            $('local-video').classList.toggle('hidden', !state.camEnabled);
-            $('local-pip-placeholder').classList.toggle('hidden', state.camEnabled);
-            updateCallButtons();
-        };
-
-        $('switch-cam-btn').onclick = async () => {
-            if (!state.localStream) return;
-            state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
-            try {
-                const newStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: state.facingMode } });
-                const newTrack = newStream.getVideoTracks()[0];
-                const oldTrack = state.localStream.getVideoTracks()[0];
-                if (oldTrack) { state.localStream.removeTrack(oldTrack); oldTrack.stop(); }
-                state.localStream.addTrack(newTrack);
-                $('local-video').srcObject = state.localStream;
-                $('local-video').classList.toggle('mirror-video', state.facingMode === 'user');
-
-                const sender = state.mediaCall?.peerConnection?.getSenders().find(s => s.track?.kind === 'video');
-                if (sender) sender.replaceTrack(newTrack);
-            } catch (e) {}
-        };
-
-        $('share-screen-btn').onclick = async () => {
-            try {
-                const scr = await navigator.mediaDevices.getDisplayMedia({ video: true });
-                const track = scr.getVideoTracks()[0];
-                $('local-video').srcObject = scr;
-                $('local-video').classList.remove('mirror-video');
-                const sender = state.mediaCall?.peerConnection?.getSenders().find(s => s.track?.kind === 'video');
-                if (sender) sender.replaceTrack(track);
-                track.onended = () => {
-                    $('local-video').srcObject = state.localStream;
-                    $('local-video').classList.add('mirror-video');
-                    if (sender && state.localStream?.getVideoTracks()[0]) sender.replaceTrack(state.localStream.getVideoTracks()[0]);
-                };
-            } catch (e) {}
-        };
-
-        // Chạm PiP đổi góc
-        const PIP_POSITIONS = [
-            'bottom-28 right-4',
-            'bottom-28 left-4',
-            'top-20 left-4',
-            'top-20 right-4'
-        ];
-        $('local-pip-box').onclick = () => {
-            state.pipCorner = (state.pipCorner + 1) % PIP_POSITIONS.length;
-            $('local-pip-box').className = `absolute ${PIP_POSITIONS[state.pipCorner]} w-28 h-40 sm:w-36 sm:h-52 rounded-2xl overflow-hidden bg-slate-900 border-2 border-white/25 shadow-2xl z-20 cursor-pointer transition-all duration-300`;
-        };
-
-        $('minimize-call-btn').onclick = () => {
-            $('call-overlay').classList.add('hidden');
-            $('call-overlay').classList.remove('flex');
-        };
-        $('active-call-banner').onclick = () => {
-            $('call-overlay').classList.remove('hidden');
-            $('call-overlay').classList.add('flex');
-        };
-
-        function endCall(closePeerCall = true) {
-            state.inCall = false;
-            releaseWakeLock();
-            if (state.callTimer) clearInterval(state.callTimer);
-            if (closePeerCall && state.mediaCall) {
-                try { state.mediaCall.close(); } catch (e) {}
-            }
-            state.mediaCall = null;
-            if (state.localStream) {
-                state.localStream.getTracks().forEach(t => t.stop());
-                state.localStream = null;
-            }
-            $('call-overlay').classList.add('hidden');
-            $('call-overlay').classList.remove('flex');
-            $('active-call-banner').classList.add('hidden');
-        }
-        $('end-call-btn').onclick = () => endCall(true);
-    </script>
-</body>
-</html>
+  </div>
+
+  <!-- MODAL TÙY CHỌN & ĐĂNG XUẤT -->
+  <div id="menuModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+        <h3 class="font-bold text-sm text-white">Cài Đặt Phòng Bí Mật</h3>
+        <button onclick="toggleMenuModal()" class="text-slate-400">✕</button>
+      </div>
+      <div class="text-xs text-slate-400 space-y-1 bg-slate-950 p-3 rounded-xl">
+        <div>Tài khoản: <span id="infoUser" class="text-white font-semibold"></span></div>
+        <div>Mã phòng: <span id="infoRoom" class="text-indigo-400 font-semibold"></span></div>
+      </div>
+      <button onclick="clearAllHistory()" class="w-full py-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-semibold">
+        🗑️ Xóa sạch lịch sử tin nhắn trên máy
+      </button>
+      <button onclick="logoutApp()" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold">
+        🚪 Đăng xuất tài khoản
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // CẤU HÌNH MẠNG ĐỒNG BỘ & P2P
+    const gun = Gun(['https://gun-manhattan.herokuapp.com/gun', 'https://relay.peer.ooo/gun']);
+    let state = {
+      username: '',
+      role: '1',
+      room: '',
+      password: '',
+      roomHash: '',
+      aesKey: null,
+      peer: null,
+      conn: null,
+      currentCall: null,
+      localStream: null,
+      replyTo: null,
+      messages: {},
+      videos: {}
+    };
+
+    const CHUNK_SIZE = 64 * 1024; // 64KB streaming cho file tới 500MB
+    let incomingFiles = {};
+
+    // KHỞI TẠO KHI MỞ TRANG (TỰ ĐỘNG ĐĂNG NHẬP NẾU ĐÃ LƯU PHIÊN)
+    window.addEventListener('DOMContentLoaded', async () => {
+      const saved = localStorage.getItem('duoconnect_session');
+      if (saved) {
+        try {
+          const data = JSON.parse(saved);
+          document.getElementById('usernameInput').value = data.username;
+          document.getElementById('roomInput').value = data.room;
+          document.getElementById('passInput').value = data.password;
+          document.querySelector(`input[name="role"][value="${data.role}"]`).checked = true;
+          await initSession(data.username, data.role, data.room, data.password);
+        } catch (e) { console.error(e); }
+      }
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('usernameInput').value.trim();
+      const role = document.querySelector('input[name="role"]:checked').value;
+      const room = document.getElementById('roomInput').value.trim();
+      const password = document.getElementById('passInput').value;
+      if (!username || !room || !password) return;
+
+      localStorage.setItem('duoconnect_session', JSON.stringify({ username, role, room, password }));
+      await initSession(username, role, room, password);
+    });
+
+    // MÃ HÓA SHA-256 & AES-GCM 256-BIT
+    async function sha256(str) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function deriveKey(password, salt) {
+      const baseKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 100000, hash: 'SHA-256' },
+        baseKey,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    async function encryptText(plainObj) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const encoded = new TextEncoder().encode(JSON.stringify(plainObj));
+      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, state.aesKey, encoded);
+      return JSON.stringify({
+        iv: Array.from(iv),
+        data: Array.from(new Uint8Array(
